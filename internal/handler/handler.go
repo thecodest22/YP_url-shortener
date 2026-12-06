@@ -48,6 +48,8 @@ func NewRouter(
 	}
 
 	mux := chi.NewRouter()
+	mux.Use(middleware.RequestID) // Вешает ID запроса в контекст
+	mux.Use(requestLogger(logger))
 	mux.Use(middleware.GetHead) // Добавляет обработку HEAD-запросов
 	mux.Get("/healthz", h.health)
 	mux.Post("/", h.shorten)
