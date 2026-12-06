@@ -4,8 +4,6 @@ package handler
 import (
 	"context"
 	"fmt"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 
 	"github.com/thecodest22/YP_url-shortener/internal/testutil"
 )
@@ -165,7 +164,7 @@ func TestRouter_Routing(t *testing.T) {
 		},
 	}
 
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	logger := zap.NewNop() // Пустой логгер, который ничего не делает.
 	cfg := Config{
 		BaseURL: baseURL,
 	}
