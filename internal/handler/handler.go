@@ -3,11 +3,11 @@ package handler
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"go.uber.org/zap"
 )
 
 // Config конфиг хэндлера.
@@ -18,7 +18,7 @@ type Config struct {
 // handler - структура для использования в корневом роутере.
 // Здесь общие поля, нужные для методов-хэндлеров, объявленных на роутере.
 type handler struct {
-	logger  *slog.Logger
+	logger  *zap.Logger
 	svc     urlShortener
 	baseURL string
 }
@@ -33,7 +33,7 @@ type urlShortener interface {
 
 // NewRouter - создает новый корневой роутер с нужными хэндлерами.
 func NewRouter(
-	logger *slog.Logger,
+	logger *zap.Logger,
 	svc urlShortener,
 	cfg Config,
 ) (http.Handler, error) {

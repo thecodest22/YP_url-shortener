@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/spf13/pflag"
+	"go.uber.org/zap"
 
 	"github.com/thecodest22/YP_url-shortener/internal/config"
 	"github.com/thecodest22/YP_url-shortener/internal/handler"
@@ -49,6 +50,12 @@ func Run() error {
 	if err != nil {
 		return fmt.Errorf("init logger: %w", err)
 	}
+	defer func() {
+		// Sync просит выходные устройства сбросить накопленные данные.
+		// При выводе в stdout игнорируем результат. Если будет выводить в файл,
+		// обработку ошибки нужно будет пересмотреть.
+		_ = log.Sync()
+	}()
 
 	st := memory.New()
 	svc := service.NewURLShortener(st)
@@ -60,8 +67,9 @@ func Run() error {
 
 	log.Info(
 		"starting http server",
-		"addr", cfg.Server.Addr,
-		"log_level", cfg.Logger.Level,
+		zap.String("addr", cfg.Server.Addr),
+		zap.String("log_level", cfg.Logger.Level),
+		zap.String("log_format", cfg.Logger.Format),
 	)
 
 	if err := srv.Run(ctx); err != nil {
