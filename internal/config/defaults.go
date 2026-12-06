@@ -1,14 +1,14 @@
 package config
 
 import (
-	"log/slog"
 	"time"
 )
 
 // Константы нужны, т.к. ими пользуемся и при получении структуры конфигов с дефолтами,
 // и в тестах, чтобы обеспечить соответствие.
 const (
-	defaultLogLevel          = slog.LevelInfo
+	defaultLogLevel          = "INFO"
+	defaultLogFormat         = "text"
 	defaultServerAddr        = "localhost:8080"
 	defaultBaseURL           = "http://localhost:8080"
 	defaultReadHeaderTimeout = 5 * time.Second
@@ -25,7 +25,8 @@ func defaultRawConfig() rawConfig {
 			ShutdownTimeout:   defaultShutdownTimeout,
 		},
 		Logger: rawLoggerConfig{
-			Level: defaultLogLevel.String(),
+			Level:  defaultLogLevel,
+			Format: defaultLogFormat,
 		},
 		Handler: rawHandlerConfig{
 			BaseURL: defaultBaseURL,

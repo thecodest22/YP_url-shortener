@@ -15,7 +15,8 @@ type rawServerConfig struct {
 }
 
 type rawLoggerConfig struct {
-	Level string `yaml:"level" env:"LOG_LEVEL"`
+	Level  string `yaml:"level" env:"LOG_LEVEL"`
+	Format string `yaml:"format" env:"LOG_FORMAT"`
 }
 
 type rawHandlerConfig struct {
@@ -43,7 +44,8 @@ func (raw rawConfig) toConfig() Config {
 			ShutdownTimeout:   raw.Server.ShutdownTimeout,
 		},
 		Logger: logger.Config{
-			Level: raw.Logger.Level,
+			Level:  raw.Logger.Level,
+			Format: raw.Logger.Format,
 		},
 		Handler: handler.Config{
 			BaseURL: raw.Handler.BaseURL,
