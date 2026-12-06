@@ -33,7 +33,8 @@ func TestReadFile(t *testing.T) {
 					ShutdownTimeout:   defaultShutdownTimeout,
 				},
 				Logger: rawLoggerConfig{
-					Level: "DEBUG",
+					Level:  "DEBUG",
+					Format: defaultLogFormat,
 				},
 				Handler: rawHandlerConfig{
 					BaseURL: defaultBaseURL,
@@ -53,7 +54,8 @@ func TestReadFile(t *testing.T) {
 					ShutdownTimeout:   defaultShutdownTimeout,
 				},
 				Logger: rawLoggerConfig{
-					Level: defaultLogLevel.String(),
+					Level:  defaultLogLevel,
+					Format: defaultLogFormat,
 				},
 				Handler: rawHandlerConfig{
 					BaseURL: defaultBaseURL,
@@ -78,7 +80,8 @@ func TestReadFile(t *testing.T) {
 					ShutdownTimeout:   defaultShutdownTimeout,
 				},
 				Logger: rawLoggerConfig{
-					Level: defaultLogLevel.String(),
+					Level:  defaultLogLevel,
+					Format: defaultLogFormat,
 				},
 				Handler: rawHandlerConfig{
 					BaseURL: defaultBaseURL,
@@ -92,6 +95,7 @@ func TestReadFile(t *testing.T) {
                   address: "localhost:8888"
                 logger:
                   level: warn
+                  format: json
                 handler:
                   base_url: http://test.com:9090
             `),
@@ -102,7 +106,8 @@ func TestReadFile(t *testing.T) {
 					ShutdownTimeout:   defaultShutdownTimeout,
 				},
 				Logger: rawLoggerConfig{
-					Level: "warn",
+					Level:  "warn",
+					Format: "json",
 				},
 				Handler: rawHandlerConfig{
 					BaseURL: "http://test.com:9090",

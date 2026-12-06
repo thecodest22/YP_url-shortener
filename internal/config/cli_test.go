@@ -18,7 +18,8 @@ func TestApplyCLI(t *testing.T) {
 			ShutdownTimeout:   defaultShutdownTimeout,
 		},
 		Logger: rawLoggerConfig{
-			Level: "debug",
+			Level:  "debug",
+			Format: "text",
 		},
 		Handler: rawHandlerConfig{
 			BaseURL: "https://ya.ru",
@@ -45,7 +46,26 @@ func TestApplyCLI(t *testing.T) {
 					ShutdownTimeout:   defaultShutdownTimeout,
 				},
 				Logger: rawLoggerConfig{
-					Level: "warn",
+					Level:  "warn",
+					Format: "text",
+				},
+				Handler: rawHandlerConfig{
+					BaseURL: "https://ya.ru",
+				},
+			},
+		},
+		{
+			name: "positive: passed flags override existing values",
+			args: []string{"-f", "json"},
+			want: rawConfig{
+				Server: rawServerConfig{
+					Addr:              "localhost:9090",
+					ReadHeaderTimeout: defaultReadHeaderTimeout,
+					ShutdownTimeout:   defaultShutdownTimeout,
+				},
+				Logger: rawLoggerConfig{
+					Level:  "debug",
+					Format: "json",
 				},
 				Handler: rawHandlerConfig{
 					BaseURL: "https://ya.ru",
@@ -62,7 +82,8 @@ func TestApplyCLI(t *testing.T) {
 					ShutdownTimeout:   defaultShutdownTimeout,
 				},
 				Logger: rawLoggerConfig{
-					Level: "debug",
+					Level:  "debug",
+					Format: "text",
 				},
 				Handler: rawHandlerConfig{
 					BaseURL: "https://ya.ru",
@@ -79,7 +100,8 @@ func TestApplyCLI(t *testing.T) {
 					ShutdownTimeout:   defaultShutdownTimeout,
 				},
 				Logger: rawLoggerConfig{
-					Level: "debug",
+					Level:  "debug",
+					Format: "text",
 				},
 				Handler: rawHandlerConfig{
 					BaseURL: "https://google.com",
@@ -96,7 +118,26 @@ func TestApplyCLI(t *testing.T) {
 					ShutdownTimeout:   defaultShutdownTimeout,
 				},
 				Logger: rawLoggerConfig{
-					Level: "UNSUPPORTED",
+					Level:  "UNSUPPORTED",
+					Format: "text",
+				},
+				Handler: rawHandlerConfig{
+					BaseURL: "https://ya.ru",
+				},
+			},
+		},
+		{
+			name: "positive: values override 'as is' without validation",
+			args: []string{"--log-format", "UNSUPPORTED"},
+			want: rawConfig{
+				Server: rawServerConfig{
+					Addr:              "localhost:9090",
+					ReadHeaderTimeout: defaultReadHeaderTimeout,
+					ShutdownTimeout:   defaultShutdownTimeout,
+				},
+				Logger: rawLoggerConfig{
+					Level:  "debug",
+					Format: "UNSUPPORTED",
 				},
 				Handler: rawHandlerConfig{
 					BaseURL: "https://ya.ru",
@@ -113,7 +154,8 @@ func TestApplyCLI(t *testing.T) {
 					ShutdownTimeout:   defaultShutdownTimeout,
 				},
 				Logger: rawLoggerConfig{
-					Level: "debug",
+					Level:  "debug",
+					Format: "text",
 				},
 				Handler: rawHandlerConfig{
 					BaseURL: "",
@@ -124,7 +166,7 @@ func TestApplyCLI(t *testing.T) {
 			name: "positive: values override only if passed explicitly",
 			// Суть в том, что у нас INFO зареган во флагсете как дефолтный.
 			// Но примениться он должен только тогда, когда передан явно.
-			args: []string{"-l", defaultLogLevel.String()},
+			args: []string{"-l", defaultLogLevel},
 			want: rawConfig{
 				Server: rawServerConfig{
 					Addr:              "localhost:9090",
@@ -132,7 +174,8 @@ func TestApplyCLI(t *testing.T) {
 					ShutdownTimeout:   defaultShutdownTimeout,
 				},
 				Logger: rawLoggerConfig{
-					Level: "INFO",
+					Level:  "INFO",
+					Format: "text",
 				},
 				Handler: rawHandlerConfig{
 					BaseURL: "https://ya.ru",

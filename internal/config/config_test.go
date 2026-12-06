@@ -125,7 +125,8 @@ func TestLoad(t *testing.T) {
 					ShutdownTimeout:   defaultShutdownTimeout,
 				},
 				Logger: logger.Config{
-					Level: "ERROR",
+					Level:  "ERROR",
+					Format: "text",
 				},
 				Handler: handler.Config{
 					BaseURL: "https://env.com",
@@ -140,6 +141,7 @@ func TestLoad(t *testing.T) {
 				t,
 				[]string{
 					"LOG_LEVEL",
+					"LOG_FORMAT",
 					"SERVER_ADDRESS",
 					"BASE_URL",
 				},
@@ -170,6 +172,7 @@ func TestLoadErrors(t *testing.T) {
 		"SERVER_ADDRESS",
 		"BASE_URL",
 		"LOG_LEVEL",
+		"LOG_FORMAT",
 	})
 
 	missingPath := filepath.Join(t.TempDir(), "missing.yaml")

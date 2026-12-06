@@ -3,6 +3,7 @@ server:
 
 logger:
   level: "error"
+  format: "json"
 
 handler:
   base_url: "http://localhost:9090"

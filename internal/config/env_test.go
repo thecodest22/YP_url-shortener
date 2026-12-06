@@ -53,7 +53,8 @@ func TestReadEnv(t *testing.T) {
 					ShutdownTimeout:   defaultShutdownTimeout,
 				},
 				Logger: rawLoggerConfig{
-					Level: defaultLogLevel.String(),
+					Level:  defaultLogLevel,
+					Format: defaultLogFormat,
 				},
 				Handler: rawHandlerConfig{
 					BaseURL: defaultBaseURL,
@@ -72,7 +73,8 @@ func TestReadEnv(t *testing.T) {
 					ShutdownTimeout:   defaultShutdownTimeout,
 				},
 				Logger: rawLoggerConfig{
-					Level: "warn",
+					Level:  "warn",
+					Format: defaultLogFormat,
 				},
 				Handler: rawHandlerConfig{
 					BaseURL: defaultBaseURL,
@@ -91,7 +93,8 @@ func TestReadEnv(t *testing.T) {
 					ShutdownTimeout:   defaultShutdownTimeout,
 				},
 				Logger: rawLoggerConfig{
-					Level: "",
+					Level:  "",
+					Format: defaultLogFormat,
 				},
 				Handler: rawHandlerConfig{
 					BaseURL: defaultBaseURL,
@@ -102,6 +105,7 @@ func TestReadEnv(t *testing.T) {
 			name: "positive: full set of values",
 			envs: map[string]string{
 				"LOG_LEVEL":      "error",
+				"LOG_FORMAT":     "json",
 				"SERVER_ADDRESS": "localhost:8888",
 				"BASE_URL":       "http://test.com:9090",
 			},
@@ -112,7 +116,8 @@ func TestReadEnv(t *testing.T) {
 					ShutdownTimeout:   defaultShutdownTimeout,
 				},
 				Logger: rawLoggerConfig{
-					Level: "error",
+					Level:  "error",
+					Format: "json",
 				},
 				Handler: rawHandlerConfig{
 					BaseURL: "http://test.com:9090",
@@ -130,6 +135,7 @@ func TestReadEnv(t *testing.T) {
 				t,
 				[]string{
 					"LOG_LEVEL",
+					"LOG_FORMAT",
 					"SERVER_ADDRESS",
 					"BASE_URL",
 				},
