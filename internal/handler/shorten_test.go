@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,9 +11,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 
 	"github.com/thecodest22/YP_url-shortener/internal/service"
-	"github.com/thecodest22/YP_url-shortener/internal/testutil"
 )
 
 func TestHandlerShorten(t *testing.T) {
@@ -298,10 +297,13 @@ func TestHandlerShorten(t *testing.T) {
 		},
 	}
 
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	logger := zap.NewNop() // Пустой логгер, который ничего не делает.
+	cfg := Config{
+		BaseURL: baseURL,
+	}
 
 	for i, test := range tests {
-		t.Run(testutil.GetSubtestTitle(i+1, test.name), func(t *testing.T) {
+		t.Run(fmt.Sprintf("test #%d %s", i+1, test.name), func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(test.req.body))
 			if test.req.contentType != "" {
 				request.Header.Set("Content-Type", test.req.contentType)
@@ -316,7 +318,7 @@ func TestHandlerShorten(t *testing.T) {
 				},
 			}
 
-			router, err := NewRouter(logger, svc, baseURL)
+			router, err := NewRouter(logger, svc, cfg)
 			require.NoError(t, err, "router init failed")
 
 			w := httptest.NewRecorder()
@@ -387,7 +389,7 @@ func TestIsPlainText(t *testing.T) {
 	}
 
 	for i, test := range tests {
-		t.Run(testutil.GetSubtestTitle(i+1, test.name), func(t *testing.T) {
+		t.Run(fmt.Sprintf("test #%d %s", i+1, test.name), func(t *testing.T) {
 			assert.Equal(t, test.want, isPlainText(test.contentType))
 		})
 	}
