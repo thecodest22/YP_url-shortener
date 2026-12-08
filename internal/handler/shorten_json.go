@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/thecodest22/YP_url-shortener/internal/service"
 	"go.uber.org/zap"
@@ -23,8 +24,28 @@ type shortenResponse struct {
 	Result string `json:"result"`
 }
 
-// isAppJson проверяет, является ли Content-Type "application/json".
-func isAppJson(contentType string) bool {
+func (req *shortenRequest) UnmarshalJSON(data []byte) error {
+	// Подменяем тип, иначе уйдем в рекурсию при вызове json.Unmarshal() на этот же тип.
+	// У нового типа будут те же поля, но не будет методов.
+	type plainRequest shortenRequest
+
+	// Вызываем обычный демаршаллинг, а потом меняем, что нам нужно.
+	var decoded plainRequest
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+
+	// Обрезаем пробелы
+	decoded.URL = strings.TrimSpace(decoded.URL)
+
+	// Теперь приводим тип обратно и присваиваем результат по указателю
+	*req = shortenRequest(decoded)
+
+	return nil
+}
+
+// isAppJSON проверяет, является ли Content-Type "application/json".
+func isAppJSON(contentType string) bool {
 	// Распарсим значение, игнорируя возможные параметры. Проверка будет регистронезависимой.
 	mediaType, _, err := mime.ParseMediaType(contentType)
 	return err == nil && mediaType == "application/json"
@@ -36,7 +57,7 @@ func parseShortenJSONRequest(
 	r *http.Request,
 ) (shortenRequest, error) {
 	// Проверяем заголовок "Content-Type"
-	if ct := r.Header.Get("Content-Type"); !isAppJson(ct) {
+	if ct := r.Header.Get("Content-Type"); !isAppJSON(ct) {
 		return shortenRequest{}, fmt.Errorf("unsupported content type %q", ct)
 	}
 
