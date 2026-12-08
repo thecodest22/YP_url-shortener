@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/thecodest22/YP_url-shortener/internal/service"
 	"go.uber.org/zap"
 )
 
@@ -67,25 +66,7 @@ func (h *handler) shorten(w http.ResponseWriter, r *http.Request) {
 	// Если все ОК, запускаем функцию сервиса.
 	id, err := h.svc.Shorten(r.Context(), originalURL)
 	if err != nil {
-		// Здесь могут быть разные ошибки, поэтому сравниваем и отдаем разные коды.
-		switch {
-		// Кривой URL - это клиентский косяк, отдаем 400.
-		// Логируем уровнем DEBUG, т.к. штатная ситуация.
-		case errors.Is(err, service.ErrInvalidURL):
-			h.logger.Debug("invalid url", zap.NamedError("err", err))
-			http.Error(w, "invalid url", http.StatusBadRequest)
-
-		// Не удалось сгенерить уникальный ID - наш косяк, но можно снова попробовать, поэтому 503.
-		// Логируем уровнем ERROR, т.к. такое надо в логах видеть.
-		case errors.Is(err, service.ErrIDGenerationExhausted):
-			h.logger.Error("shorten url", zap.NamedError("err", err))
-			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
-
-		// Неизвестный сбой - все плохо, клиенту 500, в логи ERROR.
-		default:
-			h.logger.Error("shorten url", zap.NamedError("err", err))
-			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
-		}
+		h.writeShortenError(w, err)
 		return
 	}
 

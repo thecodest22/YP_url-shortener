@@ -2,7 +2,6 @@ package handler
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -10,7 +9,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/thecodest22/YP_url-shortener/internal/service"
 	"go.uber.org/zap"
 )
 
@@ -88,19 +86,7 @@ func (h *handler) shortenJSON(w http.ResponseWriter, r *http.Request) {
 	// Если все ОК, запускаем функцию сервиса.
 	id, err := h.svc.Shorten(r.Context(), req.URL)
 	if err != nil {
-		switch {
-		case errors.Is(err, service.ErrInvalidURL):
-			h.logger.Debug("invalid url", zap.NamedError("err", err))
-			http.Error(w, "invalid url", http.StatusBadRequest)
-
-		case errors.Is(err, service.ErrIDGenerationExhausted):
-			h.logger.Error("shorten url", zap.NamedError("err", err))
-			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
-
-		default:
-			h.logger.Error("shorten url", zap.NamedError("err", err))
-			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
-		}
+		h.writeShortenError(w, err)
 		return
 	}
 
