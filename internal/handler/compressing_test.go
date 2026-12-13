@@ -321,3 +321,153 @@ func TestParseAcceptEncoding(t *testing.T) {
 		})
 	}
 }
+
+func TestParseContentEncoding(t *testing.T) {
+	tests := []struct {
+		name      string
+		headers   []string
+		supported []string
+		want      []string
+		wantErr   testutil.ErrorCheck
+	}{
+		{
+			name:    "positive: missing header gives empty slice",
+			headers: []string{},
+			supported: []string{
+				"gzip",
+			},
+			want:    []string{},
+			wantErr: nil,
+		},
+		{
+			name: "positive: single header: single supported encoding",
+			headers: []string{
+				"gzip",
+			},
+			supported: []string{
+				"gzip",
+			},
+			want: []string{
+				"gzip",
+			},
+			wantErr: nil,
+		},
+		{
+			name: "positive: single header: multiple supported encodings with whitespaces (case-insensitive)",
+			headers: []string{
+				"gzip , \t GZIP",
+			},
+			supported: []string{
+				"gzip",
+			},
+			want: []string{
+				"gzip",
+				"gzip",
+			},
+			wantErr: nil,
+		},
+		{
+			name: "positive: multiple headers: multiple supported encodings in every header",
+			headers: []string{
+				"gzip",
+				"gzip , \t gzip",
+			},
+			supported: []string{
+				"gzip",
+			},
+			want: []string{
+				"gzip",
+				"gzip",
+				"gzip",
+			},
+			wantErr: nil,
+		},
+		{
+			name: "positive: multiple headers: encodings order preserved",
+			headers: []string{
+				"gzip, zstd",
+				"br, gzip",
+			},
+			supported: []string{
+				"gzip",
+				"br",
+				"zstd",
+			},
+			want: []string{
+				"gzip",
+				"zstd",
+				"br",
+				"gzip",
+			},
+			wantErr: nil,
+		},
+		{
+			name: "negative: empty string instead of encoding",
+			headers: []string{
+				"",
+			},
+			supported: []string{
+				"gzip",
+			},
+			want:    nil,
+			wantErr: testutil.ErrorIs(ErrEncodingNotSupported),
+		},
+		{
+			name: "negative: empty string instead of encoding",
+			headers: []string{
+				"gzip",
+				"gzip,,br",
+			},
+			supported: []string{
+				"gzip",
+				"br",
+			},
+			want:    nil,
+			wantErr: testutil.ErrorIs(ErrEncodingNotSupported),
+		},
+		{
+			name: "negative: unsupported encoding",
+			headers: []string{
+				"gzip,br",
+			},
+			supported: []string{
+				"gzip",
+			},
+			want:    nil,
+			wantErr: testutil.ErrorIs(ErrEncodingNotSupported),
+		},
+		{
+			name: "negative: encoding with params is regarded as unsupported encoding",
+			headers: []string{
+				"br,gzip;q=1",
+			},
+			supported: []string{
+				"gzip",
+				"br",
+			},
+			want:    nil,
+			wantErr: testutil.ErrorIs(ErrEncodingNotSupported),
+		},
+	}
+
+	for i, test := range tests {
+		t.Run(fmt.Sprintf("test #%d %s", i+1, test.name), func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/test-content-encoding", nil)
+
+			for _, header := range test.headers {
+				request.Header.Add("Content-Encoding", header)
+			}
+
+			encodings, err := parseContentEncoding(request, test.supported)
+
+			if test.wantErr != nil {
+				test.wantErr(t, err)
+				assert.Nil(t, encodings)
+				return
+			}
+
+			assert.NoError(t, err)
+			assert.Equal(t, test.want, encodings)
+		})
+	}
+}

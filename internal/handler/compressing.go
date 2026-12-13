@@ -5,15 +5,19 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 )
 
 const defaultAlgoWeight = 1.0
 
+var supportedEncodings = []string{"gzip"}
+
 var (
-	ErrAlgoWeightNotFound = errors.New("algorithm weight not found")
-	ErrAlgoWeightInvalid  = errors.New("algorithm weight invalid")
+	ErrAlgoWeightNotFound   = errors.New("algorithm weight not found")
+	ErrAlgoWeightInvalid    = errors.New("algorithm weight invalid")
+	ErrEncodingNotSupported = errors.New("encoding not supported")
 )
 
 // extractWeight вытаскивает значение веса из параметров, если оно там есть.
@@ -116,6 +120,27 @@ func parseAcceptEncoding(r *http.Request) (map[string]float64, error) {
 				weight = max(w, weight)
 			}
 			encodings[algo] = weight
+		}
+	}
+
+	return encodings, nil
+}
+
+func parseContentEncoding(r *http.Request, supported []string) ([]string, error) {
+	encodings := make([]string, 0)
+
+	headers := r.Header.Values("Content-Encoding")
+	if len(headers) == 0 {
+		return encodings, nil
+	}
+
+	for _, h := range headers {
+		for _, val := range strings.Split(h, ",") {
+			val = strings.ToLower(strings.TrimSpace(val))
+			if val == "" || !slices.Contains(supported, val) {
+				return nil, fmt.Errorf("unsupported content encoding %q: %w", val, ErrEncodingNotSupported)
+			}
+			encodings = append(encodings, val)
 		}
 	}
 
