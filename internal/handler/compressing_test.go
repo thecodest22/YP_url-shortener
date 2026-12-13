@@ -2,6 +2,8 @@ package handler
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -180,6 +182,142 @@ func TestExtractWeight(t *testing.T) {
 
 			assert.NoError(t, err)
 			assert.Equal(t, test.wantWeight, weight)
+		})
+	}
+}
+
+func TestParseAcceptEncoding(t *testing.T) {
+	tests := []struct {
+		name    string
+		headers []string
+		wantMap map[string]float64
+		wantErr testutil.ErrorCheck
+	}{
+		{
+			name: "positive: single header: encoding with no params gives weight 1",
+			headers: []string{
+				"gzip",
+			},
+			wantMap: map[string]float64{
+				"gzip": 1.0,
+			},
+			wantErr: nil,
+		},
+		{
+			name: "positive: single header: encoding with empty params gives weight 1",
+			headers: []string{
+				"gzip;",
+			},
+			wantMap: map[string]float64{
+				"gzip": 1.0,
+			},
+			wantErr: nil,
+		},
+		{
+			name: "positive: single header: encoding with valid weight params gives its value",
+			headers: []string{
+				"gzip; q = 0.5 ;",
+			},
+			wantMap: map[string]float64{
+				"gzip": 0.5,
+			},
+			wantErr: nil,
+		},
+		{
+			name: "positive: single header: encoding with explicit zero weight gives zero",
+			headers: []string{
+				"gzip; q = 0 ;",
+			},
+			wantMap: map[string]float64{
+				"gzip": 0,
+			},
+			wantErr: nil,
+		},
+		{
+			name: "positive: multiple headers: same encoding from different headers gives its max non-zero value",
+			headers: []string{
+				"gzip; q = 0.1 ;",
+				"gzip;q=0.5;",
+				"gzip;q=0.8",
+			},
+			wantMap: map[string]float64{
+				"gzip": 0.8,
+			},
+			wantErr: nil,
+		},
+		{
+			name: "positive: multiple headers: implicit weight wins as default 1",
+			headers: []string{
+				"gzip; q = 0.1 ;",
+				"gzip",
+				"gzip;q=0.5;",
+				"gzip;q=0.8",
+			},
+			wantMap: map[string]float64{
+				"gzip": 1,
+			},
+			wantErr: nil,
+		},
+		{
+			name: "positive: multiple headers: explicit zero weight wins",
+			headers: []string{
+				"gzip; q = 0.5 ;",
+				"gzip",
+				"gzip;q=0;",
+				"gzip;q=1",
+			},
+			wantMap: map[string]float64{
+				"gzip": 0,
+			},
+			wantErr: nil,
+		},
+		{
+			name: "positive: single header: multiple encodings and wildcard with chaotic whitespaces",
+			headers: []string{
+				"gzip,\tdeflate , br;q=0.8,zstd; q\t= 0.5 , *;q=0.3, identity;q=0",
+			},
+			wantMap: map[string]float64{
+				"gzip":     1,
+				"deflate":  1,
+				"br":       0.8,
+				"zstd":     0.5,
+				"*":        0.3,
+				"identity": 0,
+			},
+			wantErr: nil,
+		},
+		{
+			name:    "positive: missing header gives empty map",
+			headers: []string{},
+			wantMap: map[string]float64{},
+			wantErr: nil,
+		},
+		{
+			name:    "negative: weight extraction error gives nil and error",
+			headers: []string{"gzip, foo;bar=-1"},
+			wantMap: map[string]float64{},
+			wantErr: testutil.ErrorIs(ErrAlgoWeightInvalid),
+		},
+	}
+
+	for i, test := range tests {
+		t.Run(fmt.Sprintf("test #%d %s", i+1, test.name), func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/test-accept-encoding", nil)
+
+			for _, header := range test.headers {
+				request.Header.Add("Accept-Encoding", header)
+			}
+
+			encodings, err := parseAcceptEncoding(request)
+
+			if test.wantErr != nil {
+				test.wantErr(t, err)
+				assert.Nil(t, encodings)
+				return
+			}
+
+			assert.NoError(t, err)
+			assert.Equal(t, test.wantMap, encodings) // Equal сравнивает мапы, игнорируя порядок ключей
 		})
 	}
 }

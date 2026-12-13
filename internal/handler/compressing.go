@@ -2,7 +2,9 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"math"
+	"net/http"
 	"strconv"
 	"strings"
 )
@@ -57,4 +59,65 @@ func extractWeight(params string) (float64, error) {
 	}
 
 	return weight, nil
+}
+
+func parseAcceptEncoding(r *http.Request) (map[string]float64, error) {
+	// Через make инициализируется именно пустая мапа, а через "var encoding map[string]float64" инициализируется nil.
+	// Чтение из nil map допустимо, но запись вызовет panic.
+	encodings := make(map[string]float64)
+
+	// Получаем все заголовки Accept-Encoding.
+	// Там могут быть значения с параметрами вроде "gzip, deflate, br;q=1.0, zstd;q=0.8, *;q=0.3, identity;q=0"
+	headers := r.Header.Values("Accept-Encoding")
+	if len(headers) == 0 {
+		return encodings, nil
+	}
+
+	// Т.к. может быть несколько заголовков, идем по их списку, а затем по каждому значению из разделенной строки.
+	// Значения заголовка и параметры могут прийти криво - с лишними пробелами ("g zip, br ; q =1.0" и т.д.),
+	// поэтому после каждой разбивки у каждого элемента придется обрезать пробелы. Технически можно вырезать пробелы
+	// сразу у всех строки, но так делать не рекомендуется, т.к. тогда кривой "g zip" превратится в валидный "gzip".
+	for _, h := range headers {
+		for _, val := range strings.Split(strings.ToLower(h), ",") {
+			val = strings.TrimSpace(val)
+			if val == "" {
+				continue
+			}
+
+			algo, params, hasParams := strings.Cut(val, ";")
+			algo = strings.TrimSpace(algo)
+			if algo == "" {
+				continue
+			}
+
+			// Если у алгоса есть параметры, пытаемся найти значение веса,
+			// а если параметров нет или вес не указан в параметрах, считаем его за 1.
+			weight := defaultAlgoWeight
+			if hasParams {
+				paramsWeight, err := extractWeight(params)
+				if errors.Is(err, ErrAlgoWeightInvalid) {
+					return nil, fmt.Errorf("parse encoding %q: %w", algo, err)
+				}
+				if !errors.Is(err, ErrAlgoWeightNotFound) {
+					weight = paramsWeight
+				}
+			}
+
+			// Проверяем, нет ли уже данного алгоса в мапе. Если есть и значение нулевое - это явный запрет
+			// использовать данный алгос. Тогда пропускаем итерацию.
+			w, seen := encodings[algo]
+			if seen && w == 0 {
+				continue
+			}
+
+			// Если вес ненулевой, сравниваем с существующим в мапе и кладем максимальный из них (ноль у существующего обработан выше).
+			// Если вес 0, это явный запрет на использование алгоса, тогда кладем 0.
+			if weight > 0 {
+				weight = max(w, weight)
+			}
+			encodings[algo] = weight
+		}
+	}
+
+	return encodings, nil
 }
