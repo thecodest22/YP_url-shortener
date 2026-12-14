@@ -1,15 +1,37 @@
 package handler
 
 import (
+	"bytes"
+	"compress/gzip"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/thecodest22/YP_url-shortener/internal/testutil"
 )
+
+// gzipEncode хэлпер для сжатия байтов gzip'ом. Объявляет писателя в буфер, пишет, возвращает сжатые байты из буфера.
+func gzipEncode(t *testing.T, data []byte) []byte {
+	t.Helper()
+
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+
+	_, err := writer.Write(data)
+	require.NoError(t, err)
+	// Обязательно закрываем писателя до чтения!
+	// Пока gzip.Writer не закрыт, часть данных остается в его внутреннем буфере,
+	// а в конце файла отсутствует обязательная контрольная сумма, и тогда Reader выдаст unexpected EOF.
+	require.NoError(t, writer.Close())
+
+	return compressed.Bytes()
+}
 
 func TestExtractWeight(t *testing.T) {
 	tests := []struct {
@@ -470,4 +492,56 @@ func TestParseContentEncoding(t *testing.T) {
 			assert.Equal(t, test.want, encodings)
 		})
 	}
+}
+
+func TestBuildReaderChain(t *testing.T) {
+	want := "hello, compressed request body"
+
+	t.Run("positive: single gzip", func(t *testing.T) {
+		// Получаем сжатые байты
+		compressed := gzipEncode(t, []byte(want))
+		// Создаем читателя сжатых байтов и оборачиваем в NopCloser. Он создает читателя с пустым методом Close.
+		// Получается читатель с нужным интерфейсом, но Close ничего не делает, т.к. нам просто нечего закрывать:
+		// реальное тело запроса работает с сетевым сокетом, а у нас просто объект в памяти.
+		body := io.NopCloser(bytes.NewReader(compressed))
+
+		reader, err := buildReaderChain(body, []string{"gzip"})
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			// У нашего читателя метод Close закрывает всю цепочку ридеров.
+			require.NoError(t, reader.Close())
+		})
+
+		decoded, err := io.ReadAll(reader)
+		require.NoError(t, err)
+
+		assert.Equal(t, want, string(decoded))
+	})
+
+	t.Run("positive: two gzip encodings", func(t *testing.T) {
+		// Кодировки применяем слева направо: исходный текст -> gzip -> gzip.
+		compressed := gzipEncode(t, gzipEncode(t, []byte(want)))
+		body := io.NopCloser(bytes.NewReader(compressed))
+
+		reader, err := buildReaderChain(body, []string{"gzip", "gzip"})
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			require.NoError(t, reader.Close())
+		})
+
+		decoded, err := io.ReadAll(reader)
+		require.NoError(t, err)
+
+		assert.Equal(t, want, string(decoded))
+	})
+
+	t.Run("negative:ninvalid gzip body", func(t *testing.T) {
+		// Формируем "тело" не из сжатых данных, а из простого текста.
+		body := io.NopCloser(strings.NewReader("this is not gzip"))
+
+		reader, err := buildReaderChain(body, []string{"gzip"})
+
+		assert.Error(t, err)
+		assert.Nil(t, reader)
+	})
 }
