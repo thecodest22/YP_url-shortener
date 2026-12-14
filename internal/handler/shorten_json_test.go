@@ -73,14 +73,14 @@ func TestHandlerShortenJSON(t *testing.T) {
 			name: "positive: boundary value for body size",
 			req: req{
 				contentType: "application/json",
-				body:        `{"url":"https://ya.ru/` + strings.Repeat("a", bodyMaxBytes-len(`{"url":"https://ya.ru/"}`)) + `"}`,
+				body:        `{"url":"https://ya.ru/` + strings.Repeat("a", maxDecompressedBodyBytes-len(`{"url":"https://ya.ru/"}`)) + `"}`,
 			},
 			setShorten: setShorten{
 				retID:  "abc12345",
 				retErr: nil,
 			},
 			wantShorten: wantShorten{
-				takeURL: "https://ya.ru/" + strings.Repeat("a", bodyMaxBytes-len(`{"url":"https://ya.ru/"}`)),
+				takeURL: "https://ya.ru/" + strings.Repeat("a", maxDecompressedBodyBytes-len(`{"url":"https://ya.ru/"}`)),
 				calls:   1,
 			},
 			wantResp: wantResp{
@@ -174,7 +174,7 @@ func TestHandlerShortenJSON(t *testing.T) {
 			name: "negative: invalid body: content too large",
 			req: req{
 				contentType: "application/json",
-				body:        `{"url":"https://ya.ru/` + strings.Repeat("a", bodyMaxBytes-len(`{"url":"https://ya.ru/"}`)+1) + `"}`,
+				body:        `{"url":"https://ya.ru/` + strings.Repeat("a", maxDecompressedBodyBytes-len(`{"url":"https://ya.ru/"}`)+1) + `"}`,
 			},
 			setShorten:  setShorten{},  // До него дело не дойдет
 			wantShorten: wantShorten{}, // calls должно быть 0

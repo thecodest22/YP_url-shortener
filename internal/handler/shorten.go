@@ -12,9 +12,6 @@ import (
 	"go.uber.org/zap"
 )
 
-// bodyMaxBytes - максимальный размер тела запроса. Ставлю мегабайт от балды.
-const bodyMaxBytes = 1024 * 1024
-
 // isPlainText - проверяет, является ли Content-Type "text/plain".
 func isPlainText(contentType string) bool {
 	// Могут прислать не просто значение, например, "text/plain", а с доп. параметрами,
@@ -32,10 +29,6 @@ func parseShortenRequest(w http.ResponseWriter, r *http.Request) (string, error)
 		// Если захотим снаружи отличать ошибку и возвращать 415, сделаем кастомную ошибку.
 		return "", fmt.Errorf("unsupported content type %q", ct)
 	}
-
-	// Навешиваем ограничитель размера чтения тела для защиты.
-	// Тогда при прочтении тела с превышенным размером получим *http.MaxBytesError.
-	r.Body = http.MaxBytesReader(w, r.Body, bodyMaxBytes)
 
 	// NOTE! Тут в байтах отдает, поэтому нужно будет привести к стринге!
 	body, err := io.ReadAll(r.Body)

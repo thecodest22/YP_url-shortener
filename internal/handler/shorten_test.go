@@ -70,14 +70,14 @@ func TestHandlerShorten(t *testing.T) {
 			name: "positive: boundary value for body size",
 			req: req{
 				contentType: "text/plain; charset=utf-8",
-				body:        "https://ya.ru/" + strings.Repeat("a", bodyMaxBytes-len("https://ya.ru/")),
+				body:        "https://ya.ru/" + strings.Repeat("a", maxDecompressedBodyBytes-len("https://ya.ru/")),
 			},
 			setShorten: setShorten{
 				retID:  "abc12345",
 				retErr: nil,
 			},
 			wantShorten: wantShorten{
-				takeURL: "https://ya.ru/" + strings.Repeat("a", bodyMaxBytes-len("https://ya.ru/")),
+				takeURL: "https://ya.ru/" + strings.Repeat("a", maxDecompressedBodyBytes-len("https://ya.ru/")),
 				calls:   1,
 			},
 			wantResp: wantResp{
@@ -185,7 +185,7 @@ func TestHandlerShorten(t *testing.T) {
 			name: "negative: invalid body: content too large",
 			req: req{
 				contentType: "text/plain; charset=utf-8",
-				body:        strings.Repeat("a", bodyMaxBytes+1),
+				body:        strings.Repeat("a", maxDecompressedBodyBytes+1),
 			},
 			setShorten:  setShorten{},  // До него дело не дойдет
 			wantShorten: wantShorten{}, // calls должно быть 0

@@ -59,8 +59,6 @@ func parseShortenJSONRequest(
 		return shortenRequest{}, fmt.Errorf("unsupported content type %q", ct)
 	}
 
-	r.Body = http.MaxBytesReader(w, r.Body, bodyMaxBytes)
-
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		return shortenRequest{}, fmt.Errorf("read body: %w", err)

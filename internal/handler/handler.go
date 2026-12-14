@@ -10,6 +10,12 @@ import (
 	"go.uber.org/zap"
 )
 
+// Максимальные размеры сжатого и распакованного тела. Поставим одинаковые.
+const (
+	maxCompressedBodyBytes   = 1024 * 1024
+	maxDecompressedBodyBytes = 1024 * 1024
+)
+
 // Config конфиг хэндлера.
 type Config struct {
 	BaseURL string
@@ -50,7 +56,10 @@ func NewRouter(
 	mux := chi.NewRouter()
 	mux.Use(middleware.RequestID) // Вешает ID запроса в контекст
 	mux.Use(requestLogger(logger))
-	mux.Use(middleware.GetHead) // Добавляет обработку HEAD-запросов
+	mux.Use(limitRequestBody(maxCompressedBodyBytes)) // Перед декомпрессом вешаем лимит размера
+	mux.Use(decompressRequest(logger))
+	mux.Use(limitRequestBody(maxDecompressedBodyBytes)) // После декомпресса тоже вешаем лимит размера
+	mux.Use(middleware.GetHead)                         // Добавляет обработку HEAD-запросов
 	mux.Get("/healthz", h.health)
 	mux.Post("/", h.shorten)
 	mux.Post("/api/shorten", h.shortenJSON)
