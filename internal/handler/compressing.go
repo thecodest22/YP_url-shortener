@@ -69,6 +69,8 @@ func extractWeight(params string) (float64, error) {
 	return weight, nil
 }
 
+// parseAcceptEncoding разбирает заголовки, валидирует и отдает мапу с весами кодировок, заявленными клиентом.
+// В кодировки включены также wildcard (*) и identity. Для каждой кодировки выбирается максимальный вес либо 0 (запрет в приоритете).
 func parseAcceptEncoding(r *http.Request) (map[string]float64, error) {
 	// Через make инициализируется именно пустая мапа, а через "var encoding map[string]float64" инициализируется nil.
 	// Чтение из nil map допустимо, но запись вызовет panic.
@@ -130,6 +132,40 @@ func parseAcceptEncoding(r *http.Request) (map[string]float64, error) {
 	return encodings, nil
 }
 
+// responseEncodingPolicy результат обработки мапы с весами после разбора Accept-Encoding.
+// По нему вместе с другими условиями решаем, сжимать ли ответ и чем именно.
+type responseEncodingPolicy struct {
+	gzipWeight     float64
+	identityWeight float64
+}
+
+// fromMap резолвит значения полей из мапы кодировок с весами
+func (p *responseEncodingPolicy) fromMap(weights map[string]float64) {
+	p.gzipWeight = 0
+	p.identityWeight = 1
+
+	wildcard, hasWildcard := weights["*"]
+
+	if weight, ok := weights["gzip"]; ok {
+		p.gzipWeight = weight
+	} else if hasWildcard {
+		p.gzipWeight = wildcard
+	}
+
+	if weight, ok := weights["identity"]; ok {
+		p.identityWeight = weight
+	} else if hasWildcard {
+		p.identityWeight = wildcard
+	}
+}
+
+// isAcceptable определяет, применима ли хоть одна из кодировок либо identity.
+func (p *responseEncodingPolicy) isAcceptable() bool {
+	return p.gzipWeight > 0 || p.identityWeight > 0
+}
+
+// parseContentEncoding разбирает заголовки, валидирует и отдает список кодировок, которыми клиент сжал тело запроса.
+// Кодировки в списке идут в порядке их применения клиентом.
 func parseContentEncoding(r *http.Request, supported []string) ([]string, error) {
 	encodings := make([]string, 0)
 

@@ -634,3 +634,165 @@ func TestDecompressRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestResponseEncodingPolicy_FromMap(t *testing.T) {
+	tests := []struct {
+		name         string
+		encodings    map[string]float64
+		wantGzip     float64
+		wantIdentity float64
+	}{
+		{
+			name: "has gzip, has identity, no wildcard",
+			encodings: map[string]float64{
+				"gzip":     1,
+				"identity": 0.5,
+			},
+			wantGzip:     1,
+			wantIdentity: 0.5,
+		},
+		{
+			name: "has gzip with zero weight, has identity",
+			encodings: map[string]float64{
+				"gzip":     0,
+				"identity": 1,
+			},
+			wantGzip:     0,
+			wantIdentity: 1,
+		},
+		{
+			name: "has gzip, has identity with zero weight",
+			encodings: map[string]float64{
+				"gzip":     1,
+				"identity": 0,
+			},
+			wantGzip:     1,
+			wantIdentity: 0,
+		},
+		{
+			name: "has gzip and identity both with zero weight",
+			encodings: map[string]float64{
+				"gzip":     0,
+				"identity": 0,
+			},
+			wantGzip:     0,
+			wantIdentity: 0,
+		},
+		{
+			name: "has gzip, no identity, no wildcard",
+			encodings: map[string]float64{
+				"gzip": 1,
+			},
+			wantGzip:     1,
+			wantIdentity: 1,
+		},
+		{
+			name: "has gzip, no identity, has wildcard",
+			encodings: map[string]float64{
+				"gzip": 1,
+				"*":    0.3,
+			},
+			wantGzip:     1,
+			wantIdentity: 0.3,
+		},
+		{
+			name: "has gzip, has identity, has wildcard",
+			encodings: map[string]float64{
+				"gzip":     1,
+				"identity": 0.5,
+				"*":        0.3,
+			},
+			wantGzip:     1,
+			wantIdentity: 0.5,
+		},
+		{
+			name: "explicit gzip overrides wildcard",
+			encodings: map[string]float64{
+				"gzip": 0,
+				"*":    1,
+			},
+			wantGzip:     0,
+			wantIdentity: 1,
+		},
+		{
+			name: "explicit identity overrides wildcard",
+			encodings: map[string]float64{
+				"identity": 0,
+				"*":        1,
+			},
+			wantGzip:     1,
+			wantIdentity: 0,
+		},
+		{
+			name: "no gzip, no identity, has wildcard",
+			encodings: map[string]float64{
+				"*": 0.3,
+			},
+			wantGzip:     0.3,
+			wantIdentity: 0.3,
+		},
+		{
+			name:         "no gzip, no identity, no wildcard",
+			encodings:    map[string]float64{},
+			wantGzip:     0,
+			wantIdentity: 1,
+		},
+		{
+			name: "wildcard with zero weight",
+			encodings: map[string]float64{
+				"*": 0,
+			},
+			wantGzip:     0,
+			wantIdentity: 0,
+		},
+	}
+
+	for i, test := range tests {
+		t.Run(fmt.Sprintf("test #%d %s", i+1, test.name), func(t *testing.T) {
+			p := responseEncodingPolicy{}
+			p.fromMap(test.encodings)
+
+			assert.Equal(t, test.wantGzip, p.gzipWeight)
+			assert.Equal(t, test.wantIdentity, p.identityWeight)
+		})
+	}
+}
+
+func TestResponseEncodingPolicy_IsAcceptable(t *testing.T) {
+	tests := []struct {
+		name   string
+		policy responseEncodingPolicy
+		want   bool
+	}{
+		{
+			name: "gzipWeight is not zero",
+			policy: responseEncodingPolicy{
+				gzipWeight:     1,
+				identityWeight: 0,
+			},
+			want: true,
+		},
+		{
+			name: "identityWeight is not zero",
+			policy: responseEncodingPolicy{
+				gzipWeight:     0,
+				identityWeight: 0.1,
+			},
+			want: true,
+		},
+		{
+			name: "all weights are zero",
+			policy: responseEncodingPolicy{
+				gzipWeight:     0,
+				identityWeight: 0,
+			},
+			want: false,
+		},
+	}
+
+	for i, test := range tests {
+		t.Run(fmt.Sprintf("test #%d %s", i+1, test.name), func(t *testing.T) {
+			assert.Equal(t, test.want, test.policy.isAcceptable())
+		})
+	}
+}
