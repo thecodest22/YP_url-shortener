@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"mime"
 	"net/http"
 	"slices"
 	"strconv"
@@ -16,12 +17,19 @@ import (
 
 const defaultAlgoWeight = 1.0
 
-var supportedEncodings = []string{"gzip"}
+const (
+	encodingIdentity = "identity"
+	encodingGzip     = "gzip"
+	minCompressSize  = 1024
+)
+
+var supportedEncodings = []string{encodingGzip}
 
 var (
 	ErrAlgoWeightNotFound   = errors.New("algorithm weight not found")
 	ErrAlgoWeightInvalid    = errors.New("algorithm weight invalid")
 	ErrEncodingNotSupported = errors.New("encoding not supported")
+	ErrNoAcceptableEncoding = errors.New("no acceptable response encoding")
 )
 
 // extractWeight вытаскивает значение веса из параметров, если оно там есть.
@@ -146,13 +154,13 @@ func (p *responseEncodingPolicy) fromMap(weights map[string]float64) {
 
 	wildcard, hasWildcard := weights["*"]
 
-	if weight, ok := weights["gzip"]; ok {
+	if weight, ok := weights[encodingGzip]; ok {
 		p.gzipWeight = weight
 	} else if hasWildcard {
 		p.gzipWeight = wildcard
 	}
 
-	if weight, ok := weights["identity"]; ok {
+	if weight, ok := weights[encodingIdentity]; ok {
 		p.identityWeight = weight
 	} else if hasWildcard {
 		p.identityWeight = wildcard
@@ -226,7 +234,7 @@ func buildReaderChain(reader io.ReadCloser, encodings []string) (io.ReadCloser, 
 	// Идем циклом по кодировкам в обратном порядке, создаем читателя для каждой кодировки.
 	for i := len(encodings) - 1; i >= 0; i-- {
 		switch encodings[i] {
-		case "gzip":
+		case encodingGzip:
 			// При создании gzip.NewReader сразу читает заголовки и упадет, если клиент на самом деле передал не gzip.
 			gzipReader, err := gzip.NewReader(r)
 			if err != nil {
@@ -273,6 +281,84 @@ func decompressRequest(log *zap.Logger) func(http.Handler) http.Handler {
 
 			r.Body = reader
 			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// responseInfo данные ответа.
+type responseInfo struct {
+	method      string
+	contentType string
+	size        int64
+	statusCode  int
+	hasEncoding bool
+}
+
+// chooseResponseEncoding выбирает кодировку тела ответа исходя из политики и данных ответа.
+func chooseResponseEncoding(policy responseEncodingPolicy, info responseInfo) (string, error) {
+	// У этих ответов нет тела, которое нужно сжимать. Значение identity
+	// означает для вызывающего middleware "не применять gzip".
+	if info.method == http.MethodHead ||
+		info.statusCode == http.StatusNoContent ||
+		info.statusCode == http.StatusNotModified {
+		return encodingIdentity, nil
+	}
+
+	// Не меняем ответ, который уже закодирован.
+	if info.hasEncoding {
+		return encodingIdentity, nil
+	}
+
+	mediaType, _, err := mime.ParseMediaType(info.contentType)
+	compressible := err == nil &&
+		(mediaType == "text/plain" || mediaType == "application/json")
+
+	// Если identity разрешен, то также узнаем, можем ли сжать ответ и тогда выбираем в зависимости от веса.
+	if policy.identityWeight > 0 {
+		gzipAllowed := policy.gzipWeight > 0 && compressible && info.size >= minCompressSize
+
+		if gzipAllowed && policy.gzipWeight >= policy.identityWeight {
+			return encodingGzip, nil
+		}
+
+		return encodingIdentity, nil
+	}
+
+	// Если identity явно запрещен, то ответ нужно сжать, даже если он маленький, иначе это будет недопустимый ответ.
+	// Но если мы не можем сжать ответ, отдадим ошибку.
+	if policy.gzipWeight > 0 && compressible {
+		return encodingGzip, nil
+	}
+
+	return "", ErrNoAcceptableEncoding
+}
+
+// compressResponse миддлварь для сжатия тела ответа.
+func compressResponse(log *zap.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Разбираем заголовки, смотрим на ошибки. Если ошибка парсинга, отдаем 400.
+			encodings, err := parseAcceptEncoding(r)
+			if err != nil {
+				log.Debug("invalid accept encoding", zap.NamedError("err", err))
+				http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+				return
+			}
+
+			// Формируем политику сжатия.
+			// Если не можем ответить ни одним из разрешенных и поддерживаемых способов, отдаем 406.
+			encodingPolicy := responseEncodingPolicy{}
+			encodingPolicy.fromMap(encodings)
+			if !encodingPolicy.isAcceptable() {
+				log.Debug("requested encodings are not acceptable")
+				http.Error(w, http.StatusText(http.StatusNotAcceptable), http.StatusNotAcceptable)
+				return
+			}
+
+			next.ServeHTTP(w, r)
+
+			// После обработки запроса хэндлером решаем, что делать с ответом, исходя из самого запроса,
+			// свойств тела ответа и политики.
 		})
 	}
 }

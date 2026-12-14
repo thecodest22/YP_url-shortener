@@ -796,3 +796,150 @@ func TestResponseEncodingPolicy_IsAcceptable(t *testing.T) {
 		})
 	}
 }
+
+func TestChooseResponseEncoding(t *testing.T) {
+	const largeBodySize = minCompressSize
+
+	tests := []struct {
+		name    string
+		policy  responseEncodingPolicy
+		info    responseInfo
+		want    string
+		wantErr testutil.ErrorCheck
+	}{
+		{
+			name: "positive: no content response uses identity",
+			policy: responseEncodingPolicy{
+				gzipWeight:     1,
+				identityWeight: 0,
+			},
+			info: responseInfo{
+				statusCode:  http.StatusNoContent,
+				contentType: "application/json",
+				size:        largeBodySize,
+			},
+			want: encodingIdentity,
+		},
+		{
+			name: "positive: not modified response uses identity",
+			policy: responseEncodingPolicy{
+				gzipWeight:     1,
+				identityWeight: 0,
+			},
+			info: responseInfo{
+				statusCode:  http.StatusNotModified,
+				contentType: "application/json",
+				size:        largeBodySize,
+			},
+			want: encodingIdentity,
+		},
+		{
+			name: "positive: head request uses identity",
+			policy: responseEncodingPolicy{
+				gzipWeight:     1,
+				identityWeight: 0,
+			},
+			info: responseInfo{
+				method:      http.MethodHead,
+				statusCode:  http.StatusOK,
+				contentType: "application/json",
+				size:        largeBodySize,
+			},
+			want: encodingIdentity,
+		},
+		{
+			name: "positive: already encoded response is not encoded again",
+			policy: responseEncodingPolicy{
+				gzipWeight:     1,
+				identityWeight: 1,
+			},
+			info: responseInfo{
+				statusCode:  http.StatusOK,
+				contentType: "application/json",
+				size:        largeBodySize,
+				hasEncoding: true,
+			},
+			want: encodingIdentity,
+		},
+		{
+			name: "positive: large JSON response prefers gzip",
+			policy: responseEncodingPolicy{
+				gzipWeight:     1,
+				identityWeight: 0.5,
+			},
+			info: responseInfo{
+				statusCode:  http.StatusOK,
+				contentType: "application/json; charset=utf-8",
+				size:        largeBodySize,
+			},
+			want: encodingGzip,
+		},
+		{
+			name: "positive: small response prefers identity",
+			policy: responseEncodingPolicy{
+				gzipWeight:     1,
+				identityWeight: 1,
+			},
+			info: responseInfo{
+				statusCode:  http.StatusOK,
+				contentType: "text/plain",
+				size:        minCompressSize - 1,
+			},
+			want: encodingIdentity,
+		},
+		{
+			name: "positive: small response uses gzip when identity is forbidden",
+			policy: responseEncodingPolicy{
+				gzipWeight:     1,
+				identityWeight: 0,
+			},
+			info: responseInfo{
+				statusCode:  http.StatusOK,
+				contentType: "text/plain",
+				size:        minCompressSize - 1,
+			},
+			want: encodingGzip,
+		},
+		{
+			name: "positive: unsupported content type uses identity",
+			policy: responseEncodingPolicy{
+				gzipWeight:     1,
+				identityWeight: 1,
+			},
+			info: responseInfo{
+				statusCode:  http.StatusOK,
+				contentType: "image/png",
+				size:        largeBodySize,
+			},
+			want: encodingIdentity,
+		},
+		{
+			name: "negative: no acceptable encoding",
+			policy: responseEncodingPolicy{
+				gzipWeight:     1,
+				identityWeight: 0,
+			},
+			info: responseInfo{
+				statusCode:  http.StatusOK,
+				contentType: "image/png",
+				size:        largeBodySize,
+			},
+			wantErr: testutil.ErrorIs(ErrNoAcceptableEncoding),
+		},
+	}
+
+	for i, test := range tests {
+		t.Run(fmt.Sprintf("test #%d %s", i+1, test.name), func(t *testing.T) {
+			got, err := chooseResponseEncoding(test.policy, test.info)
+
+			if test.wantErr != nil {
+				test.wantErr(t, err)
+				assert.Empty(t, got)
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, test.want, got)
+		})
+	}
+}
