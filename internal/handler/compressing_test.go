@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 
 	"github.com/thecodest22/YP_url-shortener/internal/testutil"
 )
@@ -544,4 +545,92 @@ func TestBuildReaderChain(t *testing.T) {
 		assert.Error(t, err)
 		assert.Nil(t, reader)
 	})
+}
+
+func TestDecompressRequest(t *testing.T) {
+	const wantBody = "request body"
+
+	tests := []struct {
+		name            string
+		contentEncoding string
+		body            []byte
+		wantStatus      int
+		wantNextCalled  bool
+		wantNextBody    string
+	}{
+		{
+			name:           "positive: no content encoding",
+			body:           []byte(wantBody),
+			wantStatus:     http.StatusNoContent,
+			wantNextCalled: true,
+			wantNextBody:   wantBody,
+		},
+		{
+			name:            "positive: supported gzip encoding",
+			contentEncoding: "gzip",
+			body:            gzipEncode(t, []byte(wantBody)),
+			wantStatus:      http.StatusNoContent,
+			wantNextCalled:  true,
+			wantNextBody:    wantBody,
+		},
+		{
+			name:            "negative: unsupported encoding",
+			contentEncoding: "br",
+			body:            []byte(wantBody),
+			wantStatus:      http.StatusUnsupportedMediaType,
+			wantNextCalled:  false,
+		},
+		{
+			name:            "negative: invalid gzip body",
+			contentEncoding: "gzip",
+			body:            []byte("this is not gzip"),
+			wantStatus:      http.StatusBadRequest,
+			wantNextCalled:  false,
+		},
+	}
+
+	for i, test := range tests {
+		t.Run(fmt.Sprintf("test #%d %s", i+1, test.name), func(t *testing.T) {
+			log := zap.NewNop()
+
+			var gotNextBody string
+			nextCalled := false
+
+			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				nextCalled = true
+
+				body, err := io.ReadAll(r.Body)
+				require.NoError(t, err)
+
+				gotNextBody = string(body)
+				w.WriteHeader(http.StatusNoContent)
+			})
+
+			h := decompressRequest(log)(next)
+
+			request := httptest.NewRequest(
+				http.MethodPost,
+				"/",
+				bytes.NewReader(test.body),
+			)
+
+			if test.contentEncoding != "" {
+				request.Header.Set(
+					"Content-Encoding",
+					test.contentEncoding,
+				)
+			}
+
+			response := httptest.NewRecorder()
+
+			h.ServeHTTP(response, request)
+
+			assert.Equal(t, test.wantStatus, response.Code)
+			assert.Equal(t, test.wantNextCalled, nextCalled)
+
+			if test.wantNextCalled {
+				assert.Equal(t, test.wantNextBody, gotNextBody)
+			}
+		})
+	}
 }
