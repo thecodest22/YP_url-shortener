@@ -56,6 +56,7 @@ func NewRouter(
 	mux := chi.NewRouter()
 	mux.Use(middleware.RequestID) // Вешает ID запроса в контекст
 	mux.Use(requestLogger(logger))
+	mux.Use(compressResponse(logger))
 	mux.Use(limitRequestBody(maxCompressedBodyBytes)) // Перед декомпрессом вешаем лимит размера
 	mux.Use(decompressRequest(logger))
 	mux.Use(limitRequestBody(maxDecompressedBodyBytes)) // После декомпресса тоже вешаем лимит размера
