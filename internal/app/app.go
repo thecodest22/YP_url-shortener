@@ -16,7 +16,7 @@ import (
 	"github.com/thecodest22/YP_url-shortener/internal/httpserver"
 	"github.com/thecodest22/YP_url-shortener/internal/logger"
 	"github.com/thecodest22/YP_url-shortener/internal/service"
-	"github.com/thecodest22/YP_url-shortener/internal/storage/memory"
+	"github.com/thecodest22/YP_url-shortener/internal/storage/file"
 )
 
 // Run - оркестрирует запуск приложения.
@@ -57,7 +57,11 @@ func Run() error {
 		_ = log.Sync()
 	}()
 
-	st := memory.New()
+	st, err := file.New(cfg.FileStorage)
+	if err != nil {
+		return fmt.Errorf("init file storage: %w", err)
+	}
+
 	svc := service.NewURLShortener(st)
 	router, err := handler.NewRouter(log, svc, cfg.Handler)
 	if err != nil {
