@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,9 +11,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 
 	"github.com/thecodest22/YP_url-shortener/internal/service"
-	"github.com/thecodest22/YP_url-shortener/internal/testutil"
 )
 
 func TestHandlerShorten(t *testing.T) {
@@ -71,14 +70,14 @@ func TestHandlerShorten(t *testing.T) {
 			name: "positive: boundary value for body size",
 			req: req{
 				contentType: "text/plain; charset=utf-8",
-				body:        "https://ya.ru/" + strings.Repeat("a", bodyMaxBytes-len("https://ya.ru/")),
+				body:        "https://ya.ru/" + strings.Repeat("a", maxDecompressedBodyBytes-len("https://ya.ru/")),
 			},
 			setShorten: setShorten{
 				retID:  "abc12345",
 				retErr: nil,
 			},
 			wantShorten: wantShorten{
-				takeURL: "https://ya.ru/" + strings.Repeat("a", bodyMaxBytes-len("https://ya.ru/")),
+				takeURL: "https://ya.ru/" + strings.Repeat("a", maxDecompressedBodyBytes-len("https://ya.ru/")),
 				calls:   1,
 			},
 			wantResp: wantResp{
@@ -186,7 +185,7 @@ func TestHandlerShorten(t *testing.T) {
 			name: "negative: invalid body: content too large",
 			req: req{
 				contentType: "text/plain; charset=utf-8",
-				body:        strings.Repeat("a", bodyMaxBytes+1),
+				body:        strings.Repeat("a", maxDecompressedBodyBytes+1),
 			},
 			setShorten:  setShorten{},  // До него дело не дойдет
 			wantShorten: wantShorten{}, // calls должно быть 0
@@ -298,10 +297,13 @@ func TestHandlerShorten(t *testing.T) {
 		},
 	}
 
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	logger := zap.NewNop() // Пустой логгер, который ничего не делает.
+	cfg := Config{
+		BaseURL: baseURL,
+	}
 
 	for i, test := range tests {
-		t.Run(testutil.GetSubtestTitle(i+1, test.name), func(t *testing.T) {
+		t.Run(fmt.Sprintf("test #%d %s", i+1, test.name), func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(test.req.body))
 			if test.req.contentType != "" {
 				request.Header.Set("Content-Type", test.req.contentType)
@@ -316,7 +318,7 @@ func TestHandlerShorten(t *testing.T) {
 				},
 			}
 
-			router, err := NewRouter(logger, svc, baseURL)
+			router, err := NewRouter(logger, svc, cfg)
 			require.NoError(t, err, "router init failed")
 
 			w := httptest.NewRecorder()
@@ -387,7 +389,7 @@ func TestIsPlainText(t *testing.T) {
 	}
 
 	for i, test := range tests {
-		t.Run(testutil.GetSubtestTitle(i+1, test.name), func(t *testing.T) {
+		t.Run(fmt.Sprintf("test #%d %s", i+1, test.name), func(t *testing.T) {
 			assert.Equal(t, test.want, isPlainText(test.contentType))
 		})
 	}
