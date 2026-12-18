@@ -14,6 +14,7 @@ import (
 	"github.com/thecodest22/YP_url-shortener/internal/handler"
 	"github.com/thecodest22/YP_url-shortener/internal/httpserver"
 	"github.com/thecodest22/YP_url-shortener/internal/logger"
+	"github.com/thecodest22/YP_url-shortener/internal/storage/file"
 	"github.com/thecodest22/YP_url-shortener/internal/testutil"
 )
 
@@ -30,12 +31,15 @@ func TestLoad(t *testing.T) {
 
 	fromFile := defaults
 	fromFile.Handler.BaseURL = "https://file.com"
+	fromFile.FileStorage.Path = "file.json"
 
 	fromCLI := defaults
 	fromCLI.Handler.BaseURL = "https://cli.com"
+	fromCLI.FileStorage.Path = "cli.json"
 
 	fromEnv := defaults
 	fromEnv.Handler.BaseURL = "https://env.com"
+	fromEnv.FileStorage.Path = "env.json"
 
 	tests := []struct {
 		name        string
@@ -56,6 +60,8 @@ func TestLoad(t *testing.T) {
 			yamlContent: []byte(`
                 handler:
                   base_url: "https://file.com"
+                file_storage:
+                  path: file.json
             `),
 			args: []string{},
 			envs: map[string]string{},
@@ -64,7 +70,7 @@ func TestLoad(t *testing.T) {
 		{
 			name:        "positive: CLI values override program defaults",
 			yamlContent: nil,
-			args:        []string{"-b", "https://cli.com"},
+			args:        []string{"-b", "https://cli.com", "--file-storage-path", "cli.json"},
 			envs:        map[string]string{},
 			want:        fromCLI,
 		},
@@ -73,7 +79,8 @@ func TestLoad(t *testing.T) {
 			yamlContent: nil,
 			args:        []string{},
 			envs: map[string]string{
-				"BASE_URL": "https://env.com",
+				"BASE_URL":          "https://env.com",
+				"FILE_STORAGE_PATH": "env.json",
 			},
 			want: fromEnv,
 		},
@@ -82,17 +89,20 @@ func TestLoad(t *testing.T) {
 			yamlContent: []byte(`
                 handler:
                   base_url: "https://file.com"
+                file_storage:
+                  path: file.json
             `),
-			args: []string{"-b", "https://cli.com"},
+			args: []string{"-b", "https://cli.com", "-f", "cli.json"},
 			envs: map[string]string{},
 			want: fromCLI,
 		},
 		{
 			name:        "positive: env values override CLI values",
 			yamlContent: nil,
-			args:        []string{"-b", "https://cli.com"},
+			args:        []string{"-b", "https://cli.com", "-f", "cli.json"},
 			envs: map[string]string{
-				"BASE_URL": "https://env.com",
+				"BASE_URL":          "https://env.com",
+				"FILE_STORAGE_PATH": "env.json",
 			},
 			want: fromEnv,
 		},
@@ -101,10 +111,13 @@ func TestLoad(t *testing.T) {
 			yamlContent: []byte(`
                 handler:
                   base_url: "https://file.com"
+                file_storage:
+                  path: file.json
             `),
-			args: []string{"-b", "https://cli.com"},
+			args: []string{"-b", "https://cli.com", "-f", "cli.json"},
 			envs: map[string]string{
-				"BASE_URL": "https://env.com",
+				"BASE_URL":          "https://env.com",
+				"FILE_STORAGE_PATH": "env.json",
 			},
 			want: fromEnv,
 		},
@@ -119,6 +132,7 @@ func TestLoad(t *testing.T) {
 				"BASE_URL": "https://env.com",
 			},
 			want: Config{
+				FileStorage: file.Config{Path: "urls.json"},
 				Server: httpserver.Config{
 					Addr:              "localhost:8888",
 					ReadHeaderTimeout: defaultReadHeaderTimeout,
@@ -144,6 +158,7 @@ func TestLoad(t *testing.T) {
 					"LOG_FORMAT",
 					"SERVER_ADDRESS",
 					"BASE_URL",
+					"FILE_STORAGE_PATH",
 				},
 			)
 
@@ -171,6 +186,7 @@ func TestLoadErrors(t *testing.T) {
 	stashEnvs(t, []string{
 		"SERVER_ADDRESS",
 		"BASE_URL",
+		"FILE_STORAGE_PATH",
 		"LOG_LEVEL",
 		"LOG_FORMAT",
 	})

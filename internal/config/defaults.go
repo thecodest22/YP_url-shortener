@@ -11,6 +11,7 @@ const (
 	defaultLogFormat         = "text"
 	defaultServerAddr        = "localhost:8080"
 	defaultBaseURL           = "http://localhost:8080"
+	defaultFileStoragePath   = "urls.json"
 	defaultReadHeaderTimeout = 5 * time.Second
 	defaultShutdownTimeout   = 5 * time.Second
 )
@@ -30,6 +31,9 @@ func defaultRawConfig() rawConfig {
 		},
 		Handler: rawHandlerConfig{
 			BaseURL: defaultBaseURL,
+		},
+		FileStorage: rawFileStorageConfig{
+			Path: defaultFileStoragePath,
 		},
 	}
 }

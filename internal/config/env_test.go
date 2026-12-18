@@ -47,6 +47,7 @@ func TestReadEnv(t *testing.T) {
 			name: "positive: missing values preserve existing values",
 			envs: map[string]string{},
 			want: rawConfig{
+				FileStorage: initial.FileStorage,
 				Server: rawServerConfig{
 					Addr:              defaultServerAddr,
 					ReadHeaderTimeout: defaultReadHeaderTimeout,
@@ -67,6 +68,7 @@ func TestReadEnv(t *testing.T) {
 				"LOG_LEVEL": "warn",
 			},
 			want: rawConfig{
+				FileStorage: initial.FileStorage,
 				Server: rawServerConfig{
 					Addr:              defaultServerAddr,
 					ReadHeaderTimeout: defaultReadHeaderTimeout,
@@ -87,6 +89,7 @@ func TestReadEnv(t *testing.T) {
 				"LOG_LEVEL": "",
 			},
 			want: rawConfig{
+				FileStorage: initial.FileStorage,
 				Server: rawServerConfig{
 					Addr:              defaultServerAddr,
 					ReadHeaderTimeout: defaultReadHeaderTimeout,
@@ -104,12 +107,14 @@ func TestReadEnv(t *testing.T) {
 		{
 			name: "positive: full set of values",
 			envs: map[string]string{
-				"LOG_LEVEL":      "error",
-				"LOG_FORMAT":     "json",
-				"SERVER_ADDRESS": "localhost:8888",
-				"BASE_URL":       "http://test.com:9090",
+				"LOG_LEVEL":         "error",
+				"LOG_FORMAT":        "json",
+				"SERVER_ADDRESS":    "localhost:8888",
+				"BASE_URL":          "http://test.com:9090",
+				"FILE_STORAGE_PATH": "env.json",
 			},
 			want: rawConfig{
+				FileStorage: rawFileStorageConfig{Path: "env.json"},
 				Server: rawServerConfig{
 					Addr:              "localhost:8888",
 					ReadHeaderTimeout: defaultReadHeaderTimeout,
@@ -138,6 +143,7 @@ func TestReadEnv(t *testing.T) {
 					"LOG_FORMAT",
 					"SERVER_ADDRESS",
 					"BASE_URL",
+					"FILE_STORAGE_PATH",
 				},
 			)
 			setEnvs(t, test.envs)

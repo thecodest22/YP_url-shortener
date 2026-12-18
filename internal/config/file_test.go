@@ -27,6 +27,7 @@ func TestReadFile(t *testing.T) {
                   level: DEBUG
             `),
 			want: rawConfig{
+				FileStorage: initial.FileStorage,
 				Server: rawServerConfig{
 					Addr:              defaultServerAddr,
 					ReadHeaderTimeout: defaultReadHeaderTimeout,
@@ -48,6 +49,7 @@ func TestReadFile(t *testing.T) {
                   address:
             `),
 			want: rawConfig{
+				FileStorage: initial.FileStorage,
 				Server: rawServerConfig{
 					Addr:              defaultServerAddr,
 					ReadHeaderTimeout: defaultReadHeaderTimeout,
@@ -74,6 +76,7 @@ func TestReadFile(t *testing.T) {
                   address: ""
             `),
 			want: rawConfig{
+				FileStorage: initial.FileStorage,
 				Server: rawServerConfig{
 					Addr:              "",
 					ReadHeaderTimeout: defaultReadHeaderTimeout,
@@ -98,8 +101,11 @@ func TestReadFile(t *testing.T) {
                   format: json
                 handler:
                   base_url: http://test.com:9090
+                file_storage:
+                  path: file.json
             `),
 			want: rawConfig{
+				FileStorage: rawFileStorageConfig{Path: "file.json"},
 				Server: rawServerConfig{
 					Addr:              "localhost:8888",
 					ReadHeaderTimeout: defaultReadHeaderTimeout,

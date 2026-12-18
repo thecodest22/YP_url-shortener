@@ -7,21 +7,23 @@ import "github.com/spf13/pflag"
 
 // Имя группы команд
 const (
-	shortenerCmdName   = "shortener"
-	configFlagName     = "config"
-	serverAddrFlagName = "server-address"
-	baseURLFlagName    = "base-url"
-	logLevelFlagName   = "log-level"
-	logFormatFlagName  = "log-format"
+	shortenerCmdName        = "shortener"
+	configFlagName          = "config"
+	serverAddrFlagName      = "server-address"
+	baseURLFlagName         = "base-url"
+	logLevelFlagName        = "log-level"
+	logFormatFlagName       = "log-format"
+	fileStoragePathFlagName = "file-storage-path"
 )
 
 // cliOptions хранит значения из флагов "как есть".
 type cliOptions struct {
-	ConfigPath string
-	ServerAddr string
-	BaseURL    string
-	LogLevel   string
-	LogFormat  string
+	ConfigPath      string
+	ServerAddr      string
+	BaseURL         string
+	LogLevel        string
+	LogFormat       string
+	FileStoragePath string
 }
 
 // newFlagSet создает набор флагов для группы команд и регистрирует флаги для парсинга.
@@ -65,12 +67,19 @@ func newFlagSet(cli *cliOptions) *pflag.FlagSet {
 		"log level",
 	)
 
-	fs.StringVarP(
+	fs.StringVar(
 		&cli.LogFormat,
 		logFormatFlagName,
-		"f",
 		defaultLogFormat,
 		"log format: text (human readable) or json (for log collectors)",
+	)
+
+	fs.StringVarP(
+		&cli.FileStoragePath,
+		fileStoragePathFlagName,
+		"f",
+		defaultFileStoragePath,
+		"path to JSON file for shortened URLs",
 	)
 
 	return fs
@@ -92,5 +101,9 @@ func applyCLI(raw *rawConfig, cli cliOptions, fs *pflag.FlagSet) {
 
 	if fs.Changed(logFormatFlagName) {
 		raw.Logger.Format = cli.LogFormat
+	}
+
+	if fs.Changed(fileStoragePathFlagName) {
+		raw.FileStorage.Path = cli.FileStoragePath
 	}
 }

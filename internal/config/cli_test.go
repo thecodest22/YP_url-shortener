@@ -56,8 +56,9 @@ func TestApplyCLI(t *testing.T) {
 		},
 		{
 			name: "positive: passed flags override existing values",
-			args: []string{"-f", "json"},
+			args: []string{"--log-format", "json", "-f", "links.json"},
 			want: rawConfig{
+				FileStorage: rawFileStorageConfig{Path: "links.json"},
 				Server: rawServerConfig{
 					Addr:              "localhost:9090",
 					ReadHeaderTimeout: defaultReadHeaderTimeout,

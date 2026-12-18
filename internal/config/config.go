@@ -4,13 +4,15 @@ import (
 	"github.com/thecodest22/YP_url-shortener/internal/handler"
 	"github.com/thecodest22/YP_url-shortener/internal/httpserver"
 	"github.com/thecodest22/YP_url-shortener/internal/logger"
+	"github.com/thecodest22/YP_url-shortener/internal/storage/file"
 )
 
 // Config - корневой конфиг приложения.
 type Config struct {
-	Server  httpserver.Config
-	Logger  logger.Config
-	Handler handler.Config
+	Server      httpserver.Config
+	Logger      logger.Config
+	Handler     handler.Config
+	FileStorage file.Config
 }
 
 // Load собирает конфигурацию приложения.
