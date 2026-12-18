@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/thecodest22/YP_url-shortener/internal/service"
+	"go.uber.org/zap"
 )
 
 // bodyMaxBytes - максимальный размер тела запроса. Ставлю мегабайт от балды.
@@ -58,7 +58,7 @@ func (h *handler) shorten(w http.ResponseWriter, r *http.Request) {
 	originalURL, err := parseShortenRequest(w, r)
 	if err != nil {
 		// По ТЗ любая кривой запрос - отдаем 400.
-		h.logger.Debug("bad shorten request", "err", err)
+		h.logger.Debug("bad shorten request", zap.NamedError("err", err))
 		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 		return
 	}
@@ -66,25 +66,7 @@ func (h *handler) shorten(w http.ResponseWriter, r *http.Request) {
 	// Если все ОК, запускаем функцию сервиса.
 	id, err := h.svc.Shorten(r.Context(), originalURL)
 	if err != nil {
-		// Здесь могут быть разные ошибки, поэтому сравниваем и отдаем разные коды.
-		switch {
-		// Кривой URL - это клиентский косяк, отдаем 400.
-		// Логируем уровнем DEBUG, т.к. штатная ситуация.
-		case errors.Is(err, service.ErrInvalidURL):
-			h.logger.Debug("invalid url", "err", err)
-			http.Error(w, "invalid url", http.StatusBadRequest)
-
-		// Не удалось сгенерить уникальный ID - наш косяк, но можно снова попробовать, поэтому 503.
-		// Логируем уровнем ERROR, т.к. такое надо в логах видеть.
-		case errors.Is(err, service.ErrIDGenerationExhausted):
-			h.logger.Error("shorten url", "err", err)
-			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
-
-		// Неизвестный сбой - все плохо, клиенту 500, в логи ERROR.
-		default:
-			h.logger.Error("shorten url", "err", err)
-			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
-		}
+		h.writeShortenError(w, err)
 		return
 	}
 
@@ -92,7 +74,12 @@ func (h *handler) shorten(w http.ResponseWriter, r *http.Request) {
 	// Заюзаем либу, т.к. она корректно соединит через слэши. На ошибку отдаем 500.
 	shortURL, err := url.JoinPath(h.baseURL, id)
 	if err != nil {
-		h.logger.Error("build short url", "base_url", h.baseURL, "id", id, "err", err)
+		h.logger.Error(
+			"build short url",
+			zap.String("base_url", h.baseURL),
+			zap.String("id", id),
+			zap.NamedError("err", err),
+		)
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return
 	}
@@ -106,6 +93,6 @@ func (h *handler) shorten(w http.ResponseWriter, r *http.Request) {
 	if _, err := io.WriteString(w, shortURL); err != nil {
 		// Ошибка при записи - это, скорее всего, уже отключился клиент.
 		// Ответ изменить нельзя, можем только залогировать.
-		h.logger.Debug("write shorten response", "err", err)
+		h.logger.Debug("write shorten response", zap.NamedError("err", err))
 	}
 }
