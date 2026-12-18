@@ -17,7 +17,7 @@ import (
 	"github.com/thecodest22/YP_url-shortener/internal/service"
 )
 
-const shortenApiPath = "/api/shorten"
+const shortenAPIPath = "/api/shorten"
 
 func TestHandlerShortenJSON(t *testing.T) {
 	// Запрос
@@ -313,7 +313,7 @@ func TestHandlerShortenJSON(t *testing.T) {
 
 	for i, test := range tests {
 		t.Run(fmt.Sprintf("test #%d %s", i+1, test.name), func(t *testing.T) {
-			request := httptest.NewRequest(http.MethodPost, shortenApiPath, strings.NewReader(test.req.body))
+			request := httptest.NewRequest(http.MethodPost, shortenAPIPath, strings.NewReader(test.req.body))
 			if test.req.contentType != "" {
 				request.Header.Set("Content-Type", test.req.contentType)
 			}
