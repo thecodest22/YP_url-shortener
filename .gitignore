@@ -18,6 +18,9 @@ cmd/shortener/shortener
 # Dependency directories (remove the comment below to include it)
 vendor/
 
+# Default URL storage
+urls.json
+
 # IDEs directories
 .idea
 .vscode
