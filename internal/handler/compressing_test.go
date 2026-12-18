@@ -1,13 +1,18 @@
 package handler
 
 import (
+	"compress/gzip"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 
 	"github.com/thecodest22/YP_url-shortener/internal/testutil"
 )
@@ -628,6 +633,178 @@ func TestChooseResponseEncoding(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Equal(t, test.want, got)
+		})
+	}
+}
+
+func TestBufferedResponseWriter_WriteResponse(t *testing.T) {
+	t.Run("empty response defaults to OK", func(t *testing.T) {
+		w := newBufferedResponseWriter()
+		assert.Equal(t, http.StatusOK, w.status())
+		rec := httptest.NewRecorder()
+		require.NoError(t, w.writeResponse(rec, http.MethodGet))
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Empty(t, rec.Body.Bytes())
+	})
+
+	t.Run("first write fixes status and subsequent writes append", func(t *testing.T) {
+		w := newBufferedResponseWriter()
+		_, err := w.Write([]byte("first"))
+		require.NoError(t, err)
+		w.WriteHeader(http.StatusCreated)
+		_, err = w.Write([]byte(" second"))
+		require.NoError(t, err)
+
+		rec := httptest.NewRecorder()
+		require.NoError(t, w.writeResponse(rec, http.MethodGet))
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, "first second", rec.Body.String())
+	})
+
+	for _, test := range []struct {
+		method string
+		status int
+	}{
+		{http.MethodHead, http.StatusOK},
+		{http.MethodGet, http.StatusNoContent},
+		{http.MethodGet, http.StatusNotModified},
+	} {
+		t.Run(fmt.Sprintf("%s %d sends headers only", test.method, test.status), func(t *testing.T) {
+			w := newBufferedResponseWriter()
+			w.Header().Set("X-Test", "value")
+			w.WriteHeader(test.status)
+			_, err := w.Write([]byte("must not be sent"))
+			require.NoError(t, err)
+
+			rec := httptest.NewRecorder()
+			require.NoError(t, w.writeResponse(rec, test.method))
+			assert.Equal(t, test.status, rec.Code)
+			assert.Equal(t, "value", rec.Result().Header.Get("X-Test"))
+			assert.Empty(t, rec.Body.Bytes())
+		})
+	}
+}
+
+func TestCompressResponse(t *testing.T) {
+	text := strings.Repeat("a", minCompressSize)
+	encoded := string(gzipEncode(t, []byte(text)))
+	tests := []struct {
+		name         string
+		accept       string
+		contentType  string
+		body         string
+		alreadyGzip  bool
+		wantEncoding string
+	}{
+		{
+			name: "gzip at threshold with equal weights", accept: "gzip",
+			contentType: "text/plain; charset=utf-8", body: text, wantEncoding: "gzip",
+		},
+		{
+			name: "HTML via wildcard", accept: "*",
+			contentType: "text/html", body: "<p>" + text + "</p>", wantEncoding: "gzip",
+		},
+		{
+			name: "small JSON when identity is forbidden", accept: "gzip, identity;q=0",
+			contentType: "application/json", body: `{"result":"ok"}`, wantEncoding: "gzip",
+		},
+		{
+			name: "below threshold", accept: "gzip",
+			contentType: "text/plain", body: text[:minCompressSize-1],
+		},
+		{
+			name: "identity has higher weight", accept: "gzip;q=0.5, identity;q=1",
+			contentType: "text/plain", body: text,
+		},
+		{
+			name: "gzip explicitly forbidden", accept: "gzip;q=0, *;q=1",
+			contentType: "text/plain", body: text,
+		},
+		{
+			name: "missing Accept-Encoding", contentType: "text/plain", body: text,
+		},
+		{
+			name: "preserve existing gzip stream", accept: "gzip, identity;q=0",
+			contentType: "text/plain", body: encoded, alreadyGzip: true, wantEncoding: "gzip",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", test.contentType)
+				w.Header().Set("Content-Length", strconv.Itoa(len(test.body)))
+				w.Header().Set("Vary", "Origin")
+				if test.alreadyGzip {
+					w.Header().Set("Content-Encoding", "gzip")
+				}
+				w.WriteHeader(http.StatusCreated)
+				_, err := io.WriteString(w, test.body)
+				require.NoError(t, err)
+			})
+			req := httptest.NewRequest(http.MethodPost, "/", nil)
+			if test.accept != "" {
+				req.Header.Set("Accept-Encoding", test.accept)
+			}
+			rec := httptest.NewRecorder()
+			compressResponse(zap.NewNop())(next).ServeHTTP(rec, req)
+
+			// Проверяем заголовки на момент отправки статуса, до чтения тела.
+			resp := rec.Result()
+			defer resp.Body.Close()
+			assert.Equal(t, http.StatusCreated, resp.StatusCode)
+			assert.Equal(t, test.contentType, resp.Header.Get("Content-Type"))
+			require.Equal(t, test.wantEncoding, resp.Header.Get("Content-Encoding"))
+			assert.Equal(t, int64(rec.Body.Len()), resp.ContentLength)
+			assert.ElementsMatch(t, []string{"Origin", "Accept-Encoding"}, resp.Header.Values("Vary"))
+
+			if test.wantEncoding == "" || test.alreadyGzip {
+				assert.Equal(t, test.body, rec.Body.String())
+				return
+			}
+
+			// Читаем до EOF, чтобы проверить и контрольную сумму gzip-потока.
+			reader, err := gzip.NewReader(resp.Body)
+			require.NoError(t, err)
+			defer reader.Close()
+			decoded, err := io.ReadAll(reader)
+			require.NoError(t, err)
+			assert.Equal(t, test.body, string(decoded))
+		})
+	}
+}
+
+func TestCompressResponse_Errors(t *testing.T) {
+	tests := []struct {
+		name      string
+		accept    string
+		wantCode  int
+		wantCalls int
+	}{
+		{"invalid weight", "gzip;q=bad", http.StatusBadRequest, 0},
+		{"no acceptable encoding", "gzip;q=0, identity;q=0", http.StatusNotAcceptable, 0},
+		{"incompatible response type", "gzip, identity;q=0", http.StatusNotAcceptable, 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			calls := 0
+			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				w.Header().Set("Content-Type", "image/png")
+				w.Header().Set("X-Test", "buffered")
+				w.WriteHeader(http.StatusCreated)
+				_, err := io.WriteString(w, "buffered body")
+				require.NoError(t, err)
+			})
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.Header.Set("Accept-Encoding", test.accept)
+			rec := httptest.NewRecorder()
+			compressResponse(zap.NewNop())(next).ServeHTTP(rec, req)
+
+			assert.Equal(t, test.wantCalls, calls)
+			assert.Equal(t, test.wantCode, rec.Code)
+			assert.Empty(t, rec.Header().Get("X-Test"))
+			assert.Equal(t, http.StatusText(test.wantCode)+"\n", rec.Body.String())
 		})
 	}
 }
