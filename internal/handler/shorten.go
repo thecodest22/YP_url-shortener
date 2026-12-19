@@ -51,7 +51,7 @@ func (h *handler) shorten(w http.ResponseWriter, r *http.Request) {
 	originalURL, err := parseShortenRequest(w, r)
 	if err != nil {
 		// По ТЗ любая кривой запрос - отдаем 400.
-		h.logger.Debug("bad shorten request", zap.NamedError("err", err))
+		h.logger.Debug("bad shorten request", requestIDField(r), zap.NamedError("err", err))
 		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 		return
 	}
@@ -59,7 +59,7 @@ func (h *handler) shorten(w http.ResponseWriter, r *http.Request) {
 	// Если все ОК, запускаем функцию сервиса.
 	id, err := h.svc.Shorten(r.Context(), originalURL)
 	if err != nil {
-		h.writeShortenError(w, err)
+		h.writeShortenError(w, r, err)
 		return
 	}
 
@@ -69,6 +69,7 @@ func (h *handler) shorten(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.logger.Error(
 			"build short url",
+			requestIDField(r),
 			zap.String("base_url", h.baseURL),
 			zap.String("id", id),
 			zap.NamedError("err", err),
@@ -86,6 +87,6 @@ func (h *handler) shorten(w http.ResponseWriter, r *http.Request) {
 	if _, err := io.WriteString(w, shortURL); err != nil {
 		// Ошибка при записи - это, скорее всего, уже отключился клиент.
 		// Ответ изменить нельзя, можем только залогировать.
-		h.logger.Debug("write shorten response", zap.NamedError("err", err))
+		h.logger.Debug("write shorten response", requestIDField(r), zap.NamedError("err", err))
 	}
 }

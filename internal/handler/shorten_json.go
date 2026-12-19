@@ -76,7 +76,7 @@ func parseShortenJSONRequest(
 func (h *handler) shortenJSON(w http.ResponseWriter, r *http.Request) {
 	req, err := parseShortenJSONRequest(w, r)
 	if err != nil {
-		h.logger.Debug("bad JSON shorten request", zap.NamedError("err", err))
+		h.logger.Debug("bad JSON shorten request", requestIDField(r), zap.NamedError("err", err))
 		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 		return
 	}
@@ -84,7 +84,7 @@ func (h *handler) shortenJSON(w http.ResponseWriter, r *http.Request) {
 	// Если все ОК, запускаем функцию сервиса.
 	id, err := h.svc.Shorten(r.Context(), req.URL)
 	if err != nil {
-		h.writeShortenError(w, err)
+		h.writeShortenError(w, r, err)
 		return
 	}
 
@@ -92,6 +92,7 @@ func (h *handler) shortenJSON(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.logger.Error(
 			"build short url",
+			requestIDField(r),
 			zap.String("base_url", h.baseURL),
 			zap.String("id", id),
 			zap.NamedError("err", err),
@@ -106,7 +107,7 @@ func (h *handler) shortenJSON(w http.ResponseWriter, r *http.Request) {
 
 	body, err := json.Marshal(response)
 	if err != nil {
-		h.logger.Error("encode shorten response", zap.NamedError("err", err))
+		h.logger.Error("encode shorten response", requestIDField(r), zap.NamedError("err", err))
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return
 	}
@@ -115,6 +116,6 @@ func (h *handler) shortenJSON(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 
 	if _, err := w.Write(body); err != nil {
-		h.logger.Debug("write shorten response", zap.NamedError("err", err))
+		h.logger.Debug("write shorten response", requestIDField(r), zap.NamedError("err", err))
 	}
 }

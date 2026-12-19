@@ -4,8 +4,9 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/thecodest22/YP_url-shortener/internal/service"
 	"go.uber.org/zap"
+
+	"github.com/thecodest22/YP_url-shortener/internal/service"
 )
 
 // resolve - обрабатывает запрос на возврат оригинального URL по ID сокращенного.
@@ -23,7 +24,7 @@ func (h *handler) resolve(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Если непредвиденная ошибка, 500
-		h.logger.Error("resolve ID", zap.NamedError("err", err))
+		h.logger.Error("resolve ID", requestIDField(r), zap.NamedError("err", err))
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return
 	}
