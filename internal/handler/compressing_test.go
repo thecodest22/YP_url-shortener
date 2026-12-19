@@ -491,8 +491,6 @@ func TestResponseEncodingPolicy_IsAcceptable(t *testing.T) {
 }
 
 func TestChooseResponseEncoding(t *testing.T) {
-	const largeBodySize = minCompressSize
-
 	tests := []struct {
 		name    string
 		policy  responseEncodingPolicy
@@ -509,7 +507,7 @@ func TestChooseResponseEncoding(t *testing.T) {
 			info: responseInfo{
 				statusCode:  http.StatusNoContent,
 				contentType: "application/json",
-				size:        largeBodySize,
+				size:        1,
 			},
 			want: encodingIdentity,
 		},
@@ -522,7 +520,7 @@ func TestChooseResponseEncoding(t *testing.T) {
 			info: responseInfo{
 				statusCode:  http.StatusNotModified,
 				contentType: "application/json",
-				size:        largeBodySize,
+				size:        1,
 			},
 			want: encodingIdentity,
 		},
@@ -536,7 +534,7 @@ func TestChooseResponseEncoding(t *testing.T) {
 				method:      http.MethodHead,
 				statusCode:  http.StatusOK,
 				contentType: "application/json",
-				size:        largeBodySize,
+				size:        1,
 			},
 			want: encodingIdentity,
 		},
@@ -549,13 +547,13 @@ func TestChooseResponseEncoding(t *testing.T) {
 			info: responseInfo{
 				statusCode:  http.StatusOK,
 				contentType: "application/json",
-				size:        largeBodySize,
+				size:        1,
 				hasEncoding: true,
 			},
 			want: encodingIdentity,
 		},
 		{
-			name: "positive: large JSON response prefers gzip",
+			name: "positive: small JSON response prefers gzip",
 			policy: responseEncodingPolicy{
 				gzipWeight:     1,
 				identityWeight: 0.5,
@@ -563,25 +561,12 @@ func TestChooseResponseEncoding(t *testing.T) {
 			info: responseInfo{
 				statusCode:  http.StatusOK,
 				contentType: "application/json; charset=utf-8",
-				size:        largeBodySize,
+				size:        1,
 			},
 			want: encodingGzip,
 		},
 		{
-			name: "positive: small response prefers identity",
-			policy: responseEncodingPolicy{
-				gzipWeight:     1,
-				identityWeight: 1,
-			},
-			info: responseInfo{
-				statusCode:  http.StatusOK,
-				contentType: "text/plain",
-				size:        minCompressSize - 1,
-			},
-			want: encodingIdentity,
-		},
-		{
-			name: "positive: small response uses gzip when identity is forbidden",
+			name: "positive: small response uses gzip",
 			policy: responseEncodingPolicy{
 				gzipWeight:     1,
 				identityWeight: 0,
@@ -589,7 +574,7 @@ func TestChooseResponseEncoding(t *testing.T) {
 			info: responseInfo{
 				statusCode:  http.StatusOK,
 				contentType: "text/plain",
-				size:        minCompressSize - 1,
+				size:        1,
 			},
 			want: encodingGzip,
 		},
@@ -602,7 +587,7 @@ func TestChooseResponseEncoding(t *testing.T) {
 			info: responseInfo{
 				statusCode:  http.StatusOK,
 				contentType: "image/png",
-				size:        largeBodySize,
+				size:        1,
 			},
 			want: encodingIdentity,
 		},
@@ -615,7 +600,7 @@ func TestChooseResponseEncoding(t *testing.T) {
 			info: responseInfo{
 				statusCode:  http.StatusOK,
 				contentType: "image/png",
-				size:        largeBodySize,
+				size:        1,
 			},
 			wantErr: testutil.ErrorIs(errNoAcceptableEncoding),
 		},
@@ -686,7 +671,7 @@ func TestBufferedResponseWriter_WriteResponse(t *testing.T) {
 }
 
 func TestCompressResponse(t *testing.T) {
-	text := strings.Repeat("a", minCompressSize)
+	text := strings.Repeat("a", 1024)
 	encoded := string(gzipEncode(t, []byte(text)))
 	tests := []struct {
 		name         string
@@ -709,8 +694,8 @@ func TestCompressResponse(t *testing.T) {
 			contentType: "application/json", body: `{"result":"ok"}`, wantEncoding: "gzip",
 		},
 		{
-			name: "below threshold", accept: "gzip",
-			contentType: "text/plain", body: text[:minCompressSize-1],
+			name: "small response is compressed", accept: "gzip",
+			contentType: "text/plain", body: "small response", wantEncoding: "gzip",
 		},
 		{
 			name: "identity has higher weight", accept: "gzip;q=0.5, identity;q=1",

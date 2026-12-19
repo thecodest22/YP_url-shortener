@@ -19,7 +19,6 @@ const defaultAlgoWeight = 1.0
 const (
 	encodingIdentity = "identity"
 	encodingGzip     = "gzip"
-	minCompressSize  = 1024
 )
 
 var (
@@ -198,7 +197,7 @@ func chooseResponseEncoding(policy responseEncodingPolicy, info responseInfo) (s
 
 	// Если identity разрешен, то также узнаем, можем ли сжать ответ и тогда выбираем в зависимости от веса.
 	if policy.identityWeight > 0 {
-		gzipAllowed := policy.gzipWeight > 0 && compressible && info.size >= minCompressSize
+		gzipAllowed := policy.gzipWeight > 0 && compressible
 
 		if gzipAllowed && policy.gzipWeight >= policy.identityWeight {
 			return encodingGzip, nil
