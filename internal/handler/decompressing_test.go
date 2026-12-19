@@ -122,7 +122,7 @@ func TestParseContentEncoding(t *testing.T) {
 				"gzip",
 			},
 			want:    nil,
-			wantErr: testutil.ErrorIs(ErrEncodingNotSupported),
+			wantErr: testutil.ErrorIs(errEncodingNotSupported),
 		},
 		{
 			name: "negative: empty string instead of encoding",
@@ -135,7 +135,7 @@ func TestParseContentEncoding(t *testing.T) {
 				"br",
 			},
 			want:    nil,
-			wantErr: testutil.ErrorIs(ErrEncodingNotSupported),
+			wantErr: testutil.ErrorIs(errEncodingNotSupported),
 		},
 		{
 			name: "negative: unsupported encoding",
@@ -146,7 +146,7 @@ func TestParseContentEncoding(t *testing.T) {
 				"gzip",
 			},
 			want:    nil,
-			wantErr: testutil.ErrorIs(ErrEncodingNotSupported),
+			wantErr: testutil.ErrorIs(errEncodingNotSupported),
 		},
 		{
 			name: "negative: encoding with params is regarded as unsupported encoding",
@@ -158,7 +158,7 @@ func TestParseContentEncoding(t *testing.T) {
 				"br",
 			},
 			want:    nil,
-			wantErr: testutil.ErrorIs(ErrEncodingNotSupported),
+			wantErr: testutil.ErrorIs(errEncodingNotSupported),
 		},
 	}
 

@@ -10,8 +10,8 @@ import (
 )
 
 var (
-	ErrUnsupportedLogLevel = errors.New("unsupported log level")
-	ErrUnsupportedFormat   = errors.New("unsupported log format")
+	errUnsupportedLogLevel = errors.New("unsupported log level")
+	errUnsupportedFormat   = errors.New("unsupported log format")
 )
 
 var (
@@ -67,7 +67,7 @@ func New(cfg Config) (*zap.Logger, error) {
 		return nil, fmt.Errorf(
 			"log level %q: %w",
 			cfg.Level,
-			ErrUnsupportedLogLevel,
+			errUnsupportedLogLevel,
 		)
 	}
 
@@ -82,7 +82,7 @@ func New(cfg Config) (*zap.Logger, error) {
 		return nil, fmt.Errorf(
 			"log format %q: %w",
 			cfg.Format,
-			ErrUnsupportedFormat,
+			errUnsupportedFormat,
 		)
 	}
 

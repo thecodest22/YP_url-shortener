@@ -23,9 +23,9 @@ const (
 )
 
 var (
-	ErrAlgoWeightNotFound   = errors.New("algorithm weight not found")
-	ErrAlgoWeightInvalid    = errors.New("algorithm weight invalid")
-	ErrNoAcceptableEncoding = errors.New("no acceptable response encoding")
+	errAlgoWeightNotFound   = errors.New("algorithm weight not found")
+	errAlgoWeightInvalid    = errors.New("algorithm weight invalid")
+	errNoAcceptableEncoding = errors.New("no acceptable response encoding")
 )
 
 // extractWeight вытаскивает значение веса из параметров, если оно там есть.
@@ -41,7 +41,7 @@ func extractWeight(params string) (float64, error) {
 
 		key, value, hasValue := strings.Cut(p, "=")
 		if !hasValue {
-			return 0, ErrAlgoWeightInvalid
+			return 0, errAlgoWeightInvalid
 		}
 
 		key = strings.TrimSpace(key)
@@ -50,7 +50,7 @@ func extractWeight(params string) (float64, error) {
 		// По RFC 9110 у алгоритмов в Accept-Encoding параметр может быть только вес. Остальное не принимаем.
 		// Также будем инвалидировать несколько раз указанный вес.
 		if key != "q" || weightFound {
-			return 0, ErrAlgoWeightInvalid
+			return 0, errAlgoWeightInvalid
 		}
 
 		// Может прилететь и невалидный формат, и недопустимое значение, и Inf/NaN (они тоже валидно распарсятся).
@@ -59,7 +59,7 @@ func extractWeight(params string) (float64, error) {
 			math.IsNaN(w) ||
 			w < 0.0 ||
 			w > 1.0 {
-			return 0, ErrAlgoWeightInvalid
+			return 0, errAlgoWeightInvalid
 		}
 
 		weight = w
@@ -67,7 +67,7 @@ func extractWeight(params string) (float64, error) {
 	}
 
 	if !weightFound {
-		return 0, ErrAlgoWeightNotFound
+		return 0, errAlgoWeightNotFound
 	}
 
 	return weight, nil
@@ -109,10 +109,10 @@ func parseAcceptEncoding(r *http.Request) (map[string]float64, error) {
 			weight := defaultAlgoWeight
 			if hasParams {
 				paramsWeight, err := extractWeight(params)
-				if errors.Is(err, ErrAlgoWeightInvalid) {
+				if errors.Is(err, errAlgoWeightInvalid) {
 					return nil, fmt.Errorf("parse encoding %q: %w", algo, err)
 				}
-				if !errors.Is(err, ErrAlgoWeightNotFound) {
+				if !errors.Is(err, errAlgoWeightNotFound) {
 					weight = paramsWeight
 				}
 			}
@@ -213,7 +213,7 @@ func chooseResponseEncoding(policy responseEncodingPolicy, info responseInfo) (s
 		return encodingGzip, nil
 	}
 
-	return "", ErrNoAcceptableEncoding
+	return "", errNoAcceptableEncoding
 }
 
 // bufferedResponseWriter буферизованный писатель для перехвата ответа и фиксации его данных перед возможным сжатием.

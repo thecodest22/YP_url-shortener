@@ -14,7 +14,7 @@ import (
 
 var supportedEncodings = []string{encodingGzip}
 
-var ErrEncodingNotSupported = errors.New("encoding not supported")
+var errEncodingNotSupported = errors.New("encoding not supported")
 
 // parseContentEncoding разбирает заголовки, валидирует и отдает список кодировок, которыми клиент сжал тело запроса.
 // Кодировки в списке идут в порядке их применения клиентом.
@@ -30,7 +30,7 @@ func parseContentEncoding(r *http.Request, supported []string) ([]string, error)
 		for _, val := range strings.Split(h, ",") {
 			val = strings.ToLower(strings.TrimSpace(val))
 			if val == "" || !slices.Contains(supported, val) {
-				return nil, fmt.Errorf("unsupported content encoding %q: %w", val, ErrEncodingNotSupported)
+				return nil, fmt.Errorf("unsupported content encoding %q: %w", val, errEncodingNotSupported)
 			}
 			encodings = append(encodings, val)
 		}

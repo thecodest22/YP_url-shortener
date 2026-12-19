@@ -83,21 +83,21 @@ func TestNewRouter(t *testing.T) {
 			cfg: Config{
 				BaseURL: "foo",
 			},
-			wantErr: testutil.ErrorIs(ErrUnsupportedURLScheme),
+			wantErr: testutil.ErrorIs(errUnsupportedURLScheme),
 		},
 		{
 			name: "negative: unsupported scheme",
 			cfg: Config{
 				BaseURL: "ftp://foo.com",
 			},
-			wantErr: testutil.ErrorIs(ErrUnsupportedURLScheme),
+			wantErr: testutil.ErrorIs(errUnsupportedURLScheme),
 		},
 		{
 			name: "negative: missing hostname",
 			cfg: Config{
 				BaseURL: "https:///foo",
 			},
-			wantErr: testutil.ErrorIs(ErrMissingURLHostname),
+			wantErr: testutil.ErrorIs(errMissingURLHostname),
 		},
 		{
 			name: "negative: invalid URL escape",
