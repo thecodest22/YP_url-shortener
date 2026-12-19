@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/thecodest22/YP_url-shortener/internal/storage"
+	"github.com/thecodest22/YP_url-shortener/internal/storage/memory"
 )
 
 type record struct {
@@ -23,8 +24,8 @@ type record struct {
 type Storage struct {
 	mu      sync.RWMutex
 	path    string
+	memory  *memory.Storage
 	records []record
-	index   map[string]string
 	lastID  int
 }
 
@@ -36,8 +37,8 @@ func New(cfg Config) (*Storage, error) {
 	}
 
 	s := &Storage{
-		path:  cfg.Path,
-		index: make(map[string]string),
+		path:   cfg.Path,
+		memory: memory.New(),
 	}
 
 	// Читаем данные из файла. Под капотом - открытие файла в режиме O_RDONLY и закрытие через defer,
@@ -67,7 +68,9 @@ func New(cfg Config) (*Storage, error) {
 
 	// Заполняем индекс нашего хранилища и одновременно находим максимальный ID.
 	for _, rec := range s.records {
-		s.index[rec.ShortURL] = rec.OriginalURL
+		if err := s.memory.Write(context.Background(), rec.ShortURL, rec.OriginalURL); err != nil {
+			return nil, fmt.Errorf("restore URL storage index: %w", err)
+		}
 		s.lastID = max(s.lastID, rec.ID)
 	}
 
@@ -75,28 +78,23 @@ func New(cfg Config) (*Storage, error) {
 }
 
 // Read возвращает исходный URL по короткому идентификатору.
-func (s *Storage) Read(_ context.Context, key string) (string, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	url, ok := s.index[key]
-	if !ok {
-		return "", storage.ErrNotExists
-	}
-	return url, nil
+func (s *Storage) Read(ctx context.Context, key string) (string, error) {
+	return s.memory.Read(ctx, key)
 }
 
 // Write сохраняет новую ссылку, не перезаписывая существующий ключ.
-func (s *Storage) Write(_ context.Context, key, val string) error {
+func (s *Storage) Write(ctx context.Context, key, val string) error {
 	// Объявляем лок строго ДО начала чтения или записи. Иначе две горутины вычислят одинаковый ID для записей.
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, exists := s.index[key]; exists {
+	if _, err := s.memory.Read(ctx, key); err == nil {
 		return storage.ErrAlreadyExists
+	} else if !errors.Is(err, storage.ErrNotExists) {
+		return fmt.Errorf("check URL storage: %w", err)
 	}
 
-	// Добавляем запись не сразу в s.records, а во временную переменную. Переприсвоим только при успешной записи в файл.
+	// Добавляем запись не сразу в s.records, а во временную переменную. Переприсвоим только при успешной записи.
 	records := append(s.records, record{
 		ID:          s.lastID + 1,
 		ShortURL:    key,
@@ -108,9 +106,13 @@ func (s *Storage) Write(_ context.Context, key, val string) error {
 		return fmt.Errorf("save URL storage: %w", err)
 	}
 
-	// Делаем ссылку доступной для чтения только после успешной записи на диск.
+	// Если запись удалась, сохраняем также в рантайм-хранилище.
+	if err := s.memory.Write(ctx, key, val); err != nil {
+		return fmt.Errorf("update URL storage index: %w", err)
+	}
+
+	// Делаем ссылку доступной для чтения только после успешной записи в файл и в рантайм-хранилище.
 	s.records = records
-	s.index[key] = val
 	s.lastID++
 	return nil
 }
