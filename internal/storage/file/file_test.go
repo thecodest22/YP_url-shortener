@@ -1,6 +1,7 @@
 package file
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -33,10 +34,7 @@ func TestStorage_Restart(t *testing.T) {
 
 	data, err := os.ReadFile(cfg.Path)
 	require.NoError(t, err)
-	assert.JSONEq(t, `[
-		{"id":1,"short_url":"first","original_url":"https://example.com/1"},
-		{"id":2,"short_url":"second","original_url":"https://example.com/2"}
-	]`, string(data))
+	assert.Equal(t, "{\"id\":1,\"short_url\":\"first\",\"original_url\":\"https://example.com/1\"}\n{\"id\":2,\"short_url\":\"second\",\"original_url\":\"https://example.com/2\"}\n", string(data))
 }
 
 func TestNew(t *testing.T) {
@@ -51,7 +49,7 @@ func TestNew(t *testing.T) {
 
 	t.Run("invalid JSON", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "urls.json")
-		require.NoError(t, os.WriteFile(path, []byte(`[{`), 0600))
+		require.NoError(t, os.WriteFile(path, []byte(`{"id":`), 0600))
 		_, err := New(Config{Path: path})
 		var syntaxErr *json.SyntaxError
 		assert.ErrorAs(t, err, &syntaxErr)
@@ -78,7 +76,7 @@ func TestStorage_FailedWrite(t *testing.T) {
 	require.NoError(t, s.Write(t.Context(), "key", "https://example.com/retry"))
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
-	assert.JSONEq(t, `[{"id":1,"short_url":"key","original_url":"https://example.com/retry"}]`, string(data))
+	assert.Equal(t, "{\"id\":1,\"short_url\":\"key\",\"original_url\":\"https://example.com/retry\"}\n", string(data))
 }
 
 func TestStorage_ConcurrentWrites(t *testing.T) {
@@ -99,7 +97,11 @@ func TestStorage_ConcurrentWrites(t *testing.T) {
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
 	var records []record
-	require.NoError(t, json.Unmarshal(data, &records))
+	for _, line := range bytes.Split(bytes.TrimSpace(data), []byte("\n")) {
+		var rec record
+		require.NoError(t, json.Unmarshal(line, &rec))
+		records = append(records, rec)
+	}
 	require.Len(t, records, count)
 	// Порядок горутин неизвестен, но номера записей должны идти подряд.
 	for i, rec := range records {

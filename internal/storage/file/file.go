@@ -1,13 +1,12 @@
 package file
 
 import (
-	"bytes"
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sync"
 
 	"github.com/thecodest22/YP_url-shortener/internal/storage"
@@ -22,11 +21,10 @@ type record struct {
 
 // Storage хранит ссылки в JSON-файле и поддерживает индекс для чтения из памяти.
 type Storage struct {
-	mu      sync.RWMutex
-	path    string
-	memory  *memory.Storage
-	records []record
-	lastID  int
+	mu     sync.RWMutex
+	path   string
+	memory *memory.Storage
+	lastID int
 }
 
 // New восстанавливает ссылки из файла. Отсутствующий или пустой файл означает пустое хранилище.
@@ -41,10 +39,8 @@ func New(cfg Config) (*Storage, error) {
 		memory: memory.New(),
 	}
 
-	// Читаем данные из файла. Под капотом - открытие файла в режиме O_RDONLY и закрытие через defer,
-	// поэтому тут никаких доп действий не нужно. В файле - массив JSON-объектов, поэтому построчное чтение
-	// с помощью, например, bufio, как в уроке, нам ничего не даст.
-	data, err := os.ReadFile(cfg.Path)
+	// Открываем файл для построчного чтения JSON Lines.
+	f, err := os.Open(cfg.Path)
 
 	// Если файла не существует, возвращаем хранилище с nil-слайсом данных и пустым индексом.
 	if errors.Is(err, os.ErrNotExist) {
@@ -56,22 +52,25 @@ func New(cfg Config) (*Storage, error) {
 		return nil, fmt.Errorf("read URL storage: %w", err)
 	}
 
-	// Если файл прочитан, но он пустой, тоже возвращаем пустое хранилище (как при несуществующем файле).
-	if len(bytes.TrimSpace(data)) == 0 {
-		return s, nil
-	}
+	defer f.Close()
+	scanner := bufio.NewScanner(f)
 
-	// Пытаемся анмаршаллить данные файла, возвращаем ошибку, если данные нечитаемы или имеют не ту структуру.
-	if err := json.Unmarshal(data, &s.records); err != nil {
-		return nil, fmt.Errorf("decode URL storage: %w", err)
-	}
+	// Идем циклом по Scan. Он возвращает true, пока есть токены в файле, а в конце файла или при ошибке отдаст false.
+	for scanner.Scan() {
+		var rec record
+		if err := json.Unmarshal(scanner.Bytes(), &rec); err != nil {
+			return nil, fmt.Errorf("decode URL storage record: %w", err)
+		}
 
-	// Заполняем индекс нашего хранилища и одновременно находим максимальный ID.
-	for _, rec := range s.records {
 		if err := s.memory.Write(context.Background(), rec.ShortURL, rec.OriginalURL); err != nil {
 			return nil, fmt.Errorf("restore URL storage index: %w", err)
 		}
 		s.lastID = max(s.lastID, rec.ID)
+	}
+
+	// Если сканер получил ошибку, но это не EOF, файл битый, возвращаем ошибку.
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("read URL storage: %w", err)
 	}
 
 	return s, nil
@@ -94,15 +93,14 @@ func (s *Storage) Write(ctx context.Context, key, val string) error {
 		return fmt.Errorf("check URL storage: %w", err)
 	}
 
-	// Добавляем запись не сразу в s.records, а во временную переменную. Переприсвоим только при успешной записи.
-	records := append(s.records, record{
+	rec := record{
 		ID:          s.lastID + 1,
 		ShortURL:    key,
 		OriginalURL: val,
-	})
+	}
 
-	// Сохраняем все записи целиком.
-	if err := save(s.path, records); err != nil {
+	// Добавляем одну JSON Lines-запись в конец файла.
+	if err := appendRecord(s.path, rec); err != nil {
 		return fmt.Errorf("save URL storage: %w", err)
 	}
 
@@ -112,27 +110,20 @@ func (s *Storage) Write(ctx context.Context, key, val string) error {
 	}
 
 	// Делаем ссылку доступной для чтения только после успешной записи в файл и в рантайм-хранилище.
-	s.records = records
 	s.lastID++
 	return nil
 }
 
-// save заменяет файл целиком, чтобы при ошибке записи сохранить предыдущую версию.
-func save(path string, records []record) error {
-	// Создаем временный файл и будем писать в него. В случае успешной записи переименуем его как постоянный файл.
-	// А в случае ошибки у нас сохранится предыдущая версия файла.
-	f, err := os.CreateTemp(filepath.Dir(path), ".urls-*.tmp")
+// appendRecord добавляет одну JSON Lines-запись в конец файла.
+func appendRecord(path string, rec record) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
+	defer f.Close()
 
-	if err := json.NewEncoder(f).Encode(records); err != nil {
-		_ = f.Close()
+	if err := json.NewEncoder(f).Encode(rec); err != nil {
 		return err
 	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), path)
+	return nil
 }
