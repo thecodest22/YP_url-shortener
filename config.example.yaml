@@ -1,9 +1,12 @@
 server:
-  address: "localhost:9090"
+  address: "localhost:8080"
 
 logger:
-  level: "error"
-  format: "json"
+  level: "INFO"
+  format: "text"
 
 handler:
-  base_url: "http://localhost:9090"
+  base_url: "http://localhost:8080"
+
+file_storage:
+  path: "urls.json"
