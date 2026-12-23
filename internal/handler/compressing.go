@@ -330,7 +330,7 @@ func compressResponse(log *zap.Logger) func(http.Handler) http.Handler {
 			// Разбираем заголовки, смотрим на ошибки. Если ошибка парсинга, отдаем 400.
 			encodings, err := parseAcceptEncoding(r)
 			if err != nil {
-				log.Debug("invalid accept encoding", zap.NamedError("err", err))
+				log.Debug("invalid accept encoding", requestIDField(r), zap.NamedError("err", err))
 				http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 				return
 			}
@@ -340,7 +340,7 @@ func compressResponse(log *zap.Logger) func(http.Handler) http.Handler {
 			encodingPolicy := responseEncodingPolicy{}
 			encodingPolicy.fromMap(encodings)
 			if !encodingPolicy.isAcceptable() {
-				log.Debug("requested encodings are not acceptable")
+				log.Debug("requested encodings are not acceptable", requestIDField(r))
 				http.Error(w, http.StatusText(http.StatusNotAcceptable), http.StatusNotAcceptable)
 				return
 			}
@@ -366,6 +366,7 @@ func compressResponse(log *zap.Logger) func(http.Handler) http.Handler {
 			if err != nil {
 				log.Debug(
 					"unable to choose response encoding due to incompatibility between response and encoding policy",
+					requestIDField(r),
 					zap.NamedError("err", err),
 				)
 				http.Error(w, http.StatusText(http.StatusNotAcceptable), http.StatusNotAcceptable)
@@ -378,14 +379,14 @@ func compressResponse(log *zap.Logger) func(http.Handler) http.Handler {
 
 			if encoding == encodingGzip {
 				if err := buffered.compressGzip(); err != nil {
-					log.Error("failed to compress response", zap.NamedError("err", err))
+					log.Error("failed to compress response", requestIDField(r), zap.NamedError("err", err))
 					http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 					return
 				}
 			}
 
 			if err := buffered.writeResponse(w, r.Method); err != nil {
-				log.Error("failed to write response", zap.NamedError("err", err))
+				log.Error("failed to write response", requestIDField(r), zap.NamedError("err", err))
 			}
 		})
 	}

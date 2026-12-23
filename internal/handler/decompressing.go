@@ -104,7 +104,7 @@ func decompressRequest(log *zap.Logger) func(http.Handler) http.Handler {
 			// Проверяем, сжато ли тело и поддерживает ли сервис кодировки сжатия.
 			contentEncodings, err := parseContentEncoding(r, supportedEncodings)
 			if err != nil {
-				log.Debug("invalid content-encoding", zap.NamedError("err", err))
+				log.Debug("invalid content-encoding", requestIDField(r), zap.NamedError("err", err))
 				http.Error(w, http.StatusText(http.StatusUnsupportedMediaType), http.StatusUnsupportedMediaType)
 				return
 			}
@@ -118,7 +118,7 @@ func decompressRequest(log *zap.Logger) func(http.Handler) http.Handler {
 			// Хендлер это примет, т.к. он ждет любой интерфейс, реализующий Read и Close.
 			reader, err := buildReaderChain(r.Body, contentEncodings)
 			if err != nil {
-				log.Debug("failed to build body readers chain", zap.NamedError("err", err))
+				log.Debug("failed to build body readers chain", requestIDField(r), zap.NamedError("err", err))
 				http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 				return
 			}
@@ -126,7 +126,7 @@ func decompressRequest(log *zap.Logger) func(http.Handler) http.Handler {
 			// Закрываем цепочку читателей.
 			defer func() {
 				if err := reader.Close(); err != nil {
-					log.Error("failed to close reader chain", zap.NamedError("err", err))
+					log.Error("failed to close reader chain", requestIDField(r), zap.NamedError("err", err))
 				}
 			}()
 
