@@ -51,3 +51,29 @@ func TestRecovererAfterBufferedResponseIsStillRecoverable(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, rec.Code)
 }
+
+func TestRecovererRethrowsAbortHandler(t *testing.T) {
+	core, logs := observer.New(zap.ErrorLevel)
+	log := zap.New(core)
+
+	next := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic(http.ErrAbortHandler)
+	})
+	h := recoverer(log)(next)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rec := httptest.NewRecorder()
+
+	// Recoverer должен пробросить ErrAbortHandler дальше, чтобы панику перехватил net/http.
+	// В тесте роль net/http играет внешний recover: ловим панику и проверяем, что это именно ErrAbortHandler.
+	var recovered any
+	func() {
+		defer func() {
+			recovered = recover()
+		}()
+		h.ServeHTTP(rec, req)
+	}()
+
+	require.Equal(t, http.ErrAbortHandler, recovered)
+	// Ответ не должен ни логироваться, ни подменяться на 500.
+	assert.Equal(t, 0, logs.Len())
+}

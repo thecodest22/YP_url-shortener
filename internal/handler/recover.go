@@ -18,6 +18,14 @@ func recoverer(log *zap.Logger) func(http.Handler) http.Handler {
 			// Поэтому перехват паники объявляем через defer, а внутри обрабатываем панику, и дальше она уже не пойдет.
 			defer func() {
 				if value := recover(); value != nil {
+					// http.ErrAbortHandler - сигнал net/http о том, что соединение нужно просто оборвать и при этом
+					// ответ не дописывать и не логировать как ошибку сервера. Штатно его обрабатывает сам net/http
+					// (если, например, у нас есть прокся на Go, и там это делает httputil.ReverseProxy),
+					// поэтому пробрасываем панику дальше, не логируя и не отвечая 500.
+					if value == http.ErrAbortHandler {
+						panic(value)
+					}
+
 					log.Error(
 						"panic recovered",
 						zap.String("request_id", chimiddleware.GetReqID(r.Context())),
