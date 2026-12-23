@@ -1,7 +1,7 @@
 package file
 
 import (
-	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -28,6 +28,7 @@ type Storage struct {
 }
 
 // New восстанавливает ссылки из файла. Отсутствующий или пустой файл означает пустое хранилище.
+// В случае обрыва дозаписи в файл незавершенная последняя запись при чтении обрезается и не мешает восстановлению.
 func New(cfg Config) (*Storage, error) {
 	// Валидируем конфиг. Если передан пустой путь, кидаем ошибку.
 	if cfg.Path == "" {
@@ -39,10 +40,9 @@ func New(cfg Config) (*Storage, error) {
 		memory: memory.New(),
 	}
 
-	// Открываем файл для построчного чтения JSON Lines.
-	f, err := os.Open(cfg.Path)
+	data, err := os.ReadFile(cfg.Path)
 
-	// Если файла не существует, возвращаем хранилище с nil-слайсом данных и пустым индексом.
+	// Если файла не существует, возвращаем хранилище с пустым индексом.
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
 	}
@@ -52,13 +52,25 @@ func New(cfg Config) (*Storage, error) {
 		return nil, fmt.Errorf("read URL storage: %w", err)
 	}
 
-	defer f.Close()
-	scanner := bufio.NewScanner(f)
+	// Считаем, сколько байт файла относится к завершенным записям.
+	// Запись считается завершенной, только если строка заканчивается переводом строки,
+	// т.к. json.Encoder.Encode пишет JSON и "\n" одним вызовом Write.
+	// Обрыв записи (кончилось место на диске, процесс убили посередине) оставляет хвост без завершающего "\n".
+	// Такой хвост отбрасываем, чтобы следующая дозапись не склеилась с битой строкой и не испортила уже следующую запись.
+	valid := len(data)
+	if valid > 0 && data[valid-1] != '\n' {
+		valid = bytes.LastIndexByte(data, '\n') + 1
+	}
 
-	// Идем циклом по Scan. Он возвращает true, пока есть токены в файле, а в конце файла или при ошибке отдаст false.
-	for scanner.Scan() {
+	for _, line := range bytes.Split(data[:valid], []byte{'\n'}) {
+		// Пустые строки пропускаем: данных они не несут.
+		if len(line) == 0 {
+			continue
+		}
+
 		var rec record
-		if err := json.Unmarshal(scanner.Bytes(), &rec); err != nil {
+		if err := json.Unmarshal(line, &rec); err != nil {
+			// Завершенная запись, которая не разбирается, - это повреждение данных, а не обрыв дозаписи.
 			return nil, fmt.Errorf("decode URL storage record: %w", err)
 		}
 
@@ -68,9 +80,11 @@ func New(cfg Config) (*Storage, error) {
 		s.lastID = max(s.lastID, rec.ID)
 	}
 
-	// Если сканер получил ошибку, но это не EOF, файл битый, возвращаем ошибку.
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("read URL storage: %w", err)
+	// Обрезаем файл до границы последней завершенной записи, если хвост отбросили.
+	if valid < len(data) {
+		if err := os.Truncate(cfg.Path, int64(valid)); err != nil {
+			return nil, fmt.Errorf("truncate URL storage: %w", err)
+		}
 	}
 
 	return s, nil
@@ -120,10 +134,13 @@ func appendRecord(path string, rec record) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 
 	if err := json.NewEncoder(f).Encode(rec); err != nil {
+		_ = f.Close()
 		return err
 	}
-	return nil
+
+	// Close не просто освобождает дескриптор: часть ошибок записи (например, "нет места на диске") может всплыть
+	// именно при закрытии, поэтому возвращаем результат, иначе не узнаем о неудачной записи.
+	return f.Close()
 }

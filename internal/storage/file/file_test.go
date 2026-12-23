@@ -47,12 +47,50 @@ func TestNew(t *testing.T) {
 		assert.ErrorIs(t, err, storage.ErrNotExists)
 	})
 
-	t.Run("invalid JSON", func(t *testing.T) {
+	t.Run("unterminated last record is truncated", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "urls.json")
+		// Первая запись завершена, вторая оборвана на середине (эмуляция обрыва дозаписи).
+		data := "{\"id\":1,\"short_url\":\"first\",\"original_url\":\"https://example.com/1\"}\n{\"id\":2,\"short_url\":\"second\",\"orig"
+		require.NoError(t, os.WriteFile(path, []byte(data), 0600))
+
+		s, err := New(Config{Path: path})
+		require.NoError(t, err)
+
+		// Валидная запись восстановлена, оборванная - отброшена.
+		url, err := s.Read(t.Context(), "first")
+		require.NoError(t, err)
+		assert.Equal(t, "https://example.com/1", url)
+		_, err = s.Read(t.Context(), "second")
+		assert.ErrorIs(t, err, storage.ErrNotExists)
+
+		// Файл обрезан до последней завершенной записи.
+		trimmed, err := os.ReadFile(path)
+		require.NoError(t, err)
+		assert.Equal(t, data[:bytes.IndexByte([]byte(data), '\n')+1], string(trimmed))
+
+		// Новая запись не склеивается с обрезанным хвостом.
+		require.NoError(t, s.Write(t.Context(), "third", "https://example.com/3"))
+		rewritten, err := os.ReadFile(path)
+		require.NoError(t, err)
+		lines := bytes.Split(bytes.TrimSpace(rewritten), []byte("\n"))
+		require.Len(t, lines, 2)
+	})
+
+	t.Run("unterminated single record becomes empty storage", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "urls.json")
 		require.NoError(t, os.WriteFile(path, []byte(`{"id":`), 0600))
+		s, err := New(Config{Path: path})
+		require.NoError(t, err)
+		_, err = s.Read(t.Context(), "missing")
+		assert.ErrorIs(t, err, storage.ErrNotExists)
+	})
+
+	t.Run("complete but invalid JSON line is fatal", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "urls.json")
+		// Завершенная (с \n), но не разбираемая строка - повреждение данных, а не обрыв дописи.
+		require.NoError(t, os.WriteFile(path, []byte("not a json\n"), 0600))
 		_, err := New(Config{Path: path})
-		var syntaxErr *json.SyntaxError
-		assert.ErrorAs(t, err, &syntaxErr)
+		assert.Error(t, err)
 	})
 
 	t.Run("empty path", func(t *testing.T) {
@@ -66,7 +104,7 @@ func TestStorage_FailedWrite(t *testing.T) {
 	s, err := New(Config{Path: path})
 	require.NoError(t, err)
 
-	// Каталог на месте файла гарантирует ошибку переименования независимо от прав пользователя.
+	// Каталог на месте файла гарантирует ошибку открытия на запись независимо от прав пользователя.
 	require.NoError(t, os.Mkdir(path, 0700))
 	require.Error(t, s.Write(t.Context(), "key", "https://example.com/failed"))
 	_, err = s.Read(t.Context(), "key")
