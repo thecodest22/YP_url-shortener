@@ -1,34 +1,63 @@
 # Сервис сокращения URL
 
-Учебный сервис (Яндекс Практикум) для сокращения ссылки:
+Учебный сервис сокращения ссылок (Яндекс Практикум).
 
-- `POST /` — принимает URL в теле запроса, возвращает сокращенный в виде `201 Created`;
+## HTTP API
+
+- `POST /` — принимает URL в теле запроса, возвращает `201 Created` и короткую ссылку;
 - `POST /api/shorten` — принимает JSON `{"url": "..."}`, возвращает JSON `{"result": "..."}`;
 - `GET /{id}` — возвращает исходный URL по сокращенному идентификатору (`307 Temporary Redirect`);
-- `GET /healthz` — проверка работоспособности.
+- `GET /healthz` — возвращает `200 OK`, если HTTP-сервис отвечает. Подключение к БД не проверяет;
+- `GET /ping` — проверяет соединение с PostgreSQL. При успехе возвращает `200 OK`, при ошибке или по истечении 3 секунд — `500 Internal Server Error`.
 
 Ссылки хранятся в памяти и дублируются в файл в формате [JSON Lines](https://jsonlines.org/):
 каждая запись — отдельная строка с JSON-объектом. При перезапуске сервис восстанавливает
-данные из файла.
+данные из файла. PostgreSQL пока используется только для проверки соединения.
 
 ## Запуск
 
-Требуется Go из `go.mod` (в проекте указан `go 1.27`).
+Требуются Go 1.27 (см. [go.mod](go.mod)) и PostgreSQL 10 или новее.
+При запуске сервис проверяет, что строка подключения (DSN) задана и разбирается драйвером.
+Доступность БД проверяется при каждом запросе `GET /ping`, поэтому сервис может стартовать и при недоступной БД.
+
+### Локально с Docker Compose и Make
+
+В корне проекта создайте файл локальных настроек из шаблона:
+
+```sh
+cp deploy/example.env deploy/.env
+```
+
+В `deploy/.env` задайте `PG_USER`, `PG_PASS` и `PG_DB` для инициализации PostgreSQL.
+`PG_PORT` задает порт на хосте (по умолчанию `5432`). В `DATABASE_DSN` укажите те же
+имя пользователя, пароль и базу данных, а в качестве адреса — `localhost` и порт `PG_PORT`.
+
+Запустите PostgreSQL в контейнере, а затем сервис на хосте:
+
+```sh
+docker compose -f deploy/docker-compose.yml up -d postgres
+make run
+```
+
+`make run` загружает переменные из `deploy/.env`. Проверьте подключение из другого терминала:
+
+```sh
+curl -i http://localhost:8080/ping
+```
+
+### Запуск напрямую
+
+`go run` не загружает `deploy/.env` автоматически. Если `DATABASE_DSN` уже задана
+в окружении процесса, достаточно выполнить:
 
 ```sh
 go run ./cmd/shortener
 ```
 
-С флагами:
+Или передайте строку подключения через `-d`, заменив значения в примере своими:
 
 ```sh
-go run ./cmd/shortener -a localhost:8080 -b http://localhost:8080 -f urls.json
-```
-
-С файлом конфигурации:
-
-```sh
-go run ./cmd/shortener -c config.yaml
+go run ./cmd/shortener -d 'postgres://USER:PASSWORD@localhost:5432/DB_NAME?sslmode=disable'
 ```
 
 ## Конфигурация
@@ -40,6 +69,9 @@ go run ./cmd/shortener -c config.yaml
 3. флаги командной строки;
 4. переменные окружения.
 
+Для PostgreSQL строка подключения обязательна. Сервис читает ее только из `DATABASE_DSN`
+или `-d` (`--database-dsn`). Если заданы оба источника, приоритет у `DATABASE_DSN`.
+
 ### Флаги
 
 | Флаг | Короткий | Значение по умолчанию | Назначение |
@@ -49,22 +81,24 @@ go run ./cmd/shortener -c config.yaml
 | `--log-level` | `-l` | `INFO` | уровень логирования (`DEBUG`, `INFO`, `WARN`, `ERROR`) |
 | `--log-format` | | `text` | формат логов: `text` или `json` |
 | `--file-storage-path` | `-f` | `urls.json` | путь к файлу хранения ссылок |
+| `--database-dsn` | `-d` | нет | строка подключения к PostgreSQL |
 | `--config` | `-c` | | путь к YAML-файлу конфигурации |
 
 ### Переменные окружения
 
-| Переменная | Соответствие |
+| Переменная | Поле YAML |
 | --- | --- |
 | `SERVER_ADDRESS` | `server.address` |
 | `BASE_URL` | `handler.base_url` |
 | `LOG_LEVEL` | `logger.level` |
 | `LOG_FORMAT` | `logger.format` |
 | `FILE_STORAGE_PATH` | `file_storage.path` |
+| `DATABASE_DSN` | не читается из YAML |
 
 ### Файл конфигурации
 
-Пример — [`config.example.yaml`](config.example.yaml). Он содержит все поддерживаемые
-параметры со значениями по умолчанию, его можно скопировать и использовать как основу:
+[`config.example.yaml`](config.example.yaml) содержит все доступные в YAML параметры
+со значениями по умолчанию. Пример запуска с `DATABASE_DSN` в окружении:
 
 ```sh
 cp config.example.yaml config.yaml
