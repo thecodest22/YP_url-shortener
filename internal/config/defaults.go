@@ -12,6 +12,7 @@ const (
 	defaultServerAddr        = "localhost:8080"
 	defaultBaseURL           = "http://localhost:8080"
 	defaultFileStoragePath   = "urls.json"
+	defaultDatabaseDSN       = "" // Оставляем пустым, т.к. DSN для БД должны задаваться явно - через env или CLI
 	defaultReadHeaderTimeout = 5 * time.Second
 	defaultShutdownTimeout   = 5 * time.Second
 )
@@ -34,6 +35,9 @@ func defaultRawConfig() rawConfig {
 		},
 		FileStorage: rawFileStorageConfig{
 			Path: defaultFileStoragePath,
+		},
+		Postgres: rawPostgresConfig{
+			DSN: defaultDatabaseDSN,
 		},
 	}
 }

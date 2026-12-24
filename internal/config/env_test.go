@@ -112,6 +112,7 @@ func TestReadEnv(t *testing.T) {
 				"SERVER_ADDRESS":    "localhost:8888",
 				"BASE_URL":          "http://test.com:9090",
 				"FILE_STORAGE_PATH": "env.json",
+				"DATABASE_DSN":      "postgres://user:pass@localhost:5432/db?sslmode=disable",
 			},
 			want: rawConfig{
 				FileStorage: rawFileStorageConfig{Path: "env.json"},
@@ -126,6 +127,9 @@ func TestReadEnv(t *testing.T) {
 				},
 				Handler: rawHandlerConfig{
 					BaseURL: "http://test.com:9090",
+				},
+				Postgres: rawPostgresConfig{
+					DSN: "postgres://user:pass@localhost:5432/db?sslmode=disable",
 				},
 			},
 		},
@@ -144,6 +148,7 @@ func TestReadEnv(t *testing.T) {
 					"SERVER_ADDRESS",
 					"BASE_URL",
 					"FILE_STORAGE_PATH",
+					"DATABASE_DSN",
 				},
 			)
 			setEnvs(t, test.envs)

@@ -48,7 +48,7 @@ func TestStatusHandler(t *testing.T) {
 			w := httptest.NewRecorder()
 
 			// Функция "healthz" не работает с сервисом, поэтому передаем nil вместо сервиса.
-			router, err := NewRouter(logger, nil, cfg)
+			router, err := NewRouter(logger, nil, nil, cfg)
 			require.NoError(t, err, "router init failed")
 
 			// Вызовем не просто метод на структуре хэндлера, а именно через ServeHTTP,
