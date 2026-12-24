@@ -111,7 +111,7 @@ func TestNewRouter(t *testing.T) {
 	for i, test := range tests {
 		t.Run(fmt.Sprintf("test #%d %s", i+1, test.name), func(t *testing.T) {
 
-			router, err := NewRouter(nil, nil, test.cfg)
+			router, err := NewRouter(nil, nil, nil, test.cfg)
 
 			// ------- Проверки -------
 			if test.wantErr != nil {
@@ -173,7 +173,7 @@ func TestRouter_Routing(t *testing.T) {
 		t.Run(fmt.Sprintf("test #%d %s", i+1, test.name), func(t *testing.T) {
 			svc := &mockURLShortener{}
 
-			router, err := NewRouter(logger, svc, cfg)
+			router, err := NewRouter(logger, svc, nil, cfg)
 			require.NoError(t, err, "router init failed")
 
 			w := httptest.NewRecorder()

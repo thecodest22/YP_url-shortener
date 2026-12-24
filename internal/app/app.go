@@ -70,7 +70,7 @@ func Run() error {
 	defer pgDB.Close()
 
 	svc := service.NewURLShortener(st)
-	router, err := handler.NewRouter(log, svc, cfg.Handler)
+	router, err := handler.NewRouter(log, svc, pgDB, cfg.Handler)
 	if err != nil {
 		return fmt.Errorf("init router: %w", err)
 	}
