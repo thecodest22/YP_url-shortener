@@ -63,11 +63,16 @@ func Run() error {
 		return fmt.Errorf("init file storage: %w", err)
 	}
 
-	pgDB, err := db.NewPostgresPool(ctx, cfg.Postgres)
-	if err != nil {
-		return fmt.Errorf("init postgres pool: %w", err)
+	// Без DSN оставляем сам интерфейс nil. Интерфейс с типизированным nil-указателем не равен nil.
+	var pgDB handler.Pinger
+	if cfg.Postgres.DSN != "" {
+		pool, err := db.NewPostgresPool(ctx, cfg.Postgres)
+		if err != nil {
+			return fmt.Errorf("init postgres pool: %w", err)
+		}
+		defer pool.Close()
+		pgDB = pool
 	}
-	defer pgDB.Close()
 
 	svc := service.NewURLShortener(st)
 	router, err := handler.NewRouter(log, svc, pgDB, cfg.Handler)

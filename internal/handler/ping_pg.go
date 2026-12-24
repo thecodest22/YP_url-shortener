@@ -11,6 +11,12 @@ import (
 const pingTimeout = 3 * time.Second
 
 func (h *handler) pingPG(w http.ResponseWriter, r *http.Request) {
+	if h.pgDB == nil {
+		h.logger.Error("postgres is not configured", requestIDField(r))
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+
 	ctx, cancel := context.WithTimeout(r.Context(), pingTimeout)
 	defer cancel()
 

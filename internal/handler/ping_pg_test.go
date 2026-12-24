@@ -25,6 +25,25 @@ func (m *mockPinger) Ping(ctx context.Context) error {
 	return m.err
 }
 
+func TestPingPGWithoutDatabase(t *testing.T) {
+	core, logs := observer.New(zap.ErrorLevel)
+	router, err := NewRouter(zap.New(core), nil, nil, Config{BaseURL: baseURL})
+	require.NoError(t, err)
+
+	req := httptest.NewRequest(http.MethodGet, "/ping", nil)
+	req.Header.Set("X-Request-ID", "ping-no-db")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.Equal(t, "Internal Server Error\n", w.Body.String())
+	// При панике клиент тоже получил бы 500, поэтому проверяем причину в логе.
+	require.Equal(t, 1, logs.Len())
+	entry := logs.All()[0]
+	assert.Equal(t, "postgres is not configured", entry.Message)
+	assert.Equal(t, "ping-no-db", entry.ContextMap()["request_id"])
+}
+
 func TestPingPG(t *testing.T) {
 	tests := []struct {
 		name       string

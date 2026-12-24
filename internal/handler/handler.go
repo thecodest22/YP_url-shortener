@@ -26,7 +26,7 @@ type Config struct {
 type handler struct {
 	logger  *zap.Logger
 	svc     urlShortener
-	pgDB    pinger
+	pgDB    Pinger
 	baseURL string
 }
 
@@ -38,7 +38,8 @@ type urlShortener interface {
 	Resolve(ctx context.Context, id string) (url string, err error)
 }
 
-type pinger interface {
+// Pinger проверяет доступность базы данных.
+type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
@@ -46,7 +47,7 @@ type pinger interface {
 func NewRouter(
 	logger *zap.Logger,
 	svc urlShortener,
-	pgDB pinger,
+	pgDB Pinger,
 	cfg Config,
 ) (http.Handler, error) {
 	if err := validateBaseURL(cfg.BaseURL); err != nil {
