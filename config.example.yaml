@@ -1,0 +1,12 @@
+server:
+  address: "localhost:8080"
+
+logger:
+  level: "INFO"
+  format: "text"
+
+handler:
+  base_url: "http://localhost:8080"
+
+file_storage:
+  path: "urls.json"

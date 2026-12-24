@@ -7,8 +7,8 @@ import (
 )
 
 var (
-	ErrUnsupportedURLScheme = errors.New("unsupported URL scheme")
-	ErrMissingURLHostname   = errors.New("missing URL hostname")
+	errUnsupportedURLScheme = errors.New("unsupported URL scheme")
+	errMissingURLHostname   = errors.New("missing URL hostname")
 )
 
 // validateBaseURL валидирует базовый URL для формирования ссылок.
@@ -20,11 +20,11 @@ func validateBaseURL(value string) error {
 
 	// Тут врапнем, чтобы в сообщении содержалось, какой протокол был на входе
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return fmt.Errorf("%w: %q", ErrUnsupportedURLScheme, u.Scheme)
+		return fmt.Errorf("%w: %q", errUnsupportedURLScheme, u.Scheme)
 	}
 
 	if u.Hostname() == "" {
-		return ErrMissingURLHostname
+		return errMissingURLHostname
 	}
 
 	return nil

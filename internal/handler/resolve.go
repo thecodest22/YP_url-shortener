@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 
+	"go.uber.org/zap"
+
 	"github.com/thecodest22/YP_url-shortener/internal/service"
 )
 
@@ -22,7 +24,7 @@ func (h *handler) resolve(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Если непредвиденная ошибка, 500
-		h.logger.Error("resolve ID", "err", err)
+		h.logger.Error("resolve ID", requestIDField(r), zap.NamedError("err", err))
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return
 	}
