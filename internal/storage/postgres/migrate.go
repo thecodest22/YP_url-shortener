@@ -10,6 +10,9 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
+// DefaultMigrationsDir - путь к SQL-миграциям при запуске из корня репозитория.
+const DefaultMigrationsDir = "internal/storage/postgres/migrations"
+
 // Импорт stdlib ниже нужен как регистрация драйвера pgx для database/sql (там срабатывает init-функция).
 // Сам runtime-код продолжает использовать native pgxpool.
 

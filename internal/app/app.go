@@ -16,8 +16,6 @@ import (
 	"github.com/thecodest22/YP_url-shortener/internal/httpserver"
 	"github.com/thecodest22/YP_url-shortener/internal/logger"
 	"github.com/thecodest22/YP_url-shortener/internal/service"
-	"github.com/thecodest22/YP_url-shortener/internal/storage/file"
-	"github.com/thecodest22/YP_url-shortener/internal/storage/postgres"
 )
 
 // Run - оркестрирует запуск приложения.
@@ -58,24 +56,14 @@ func Run() error {
 		_ = log.Sync()
 	}()
 
-	st, err := file.New(cfg.FileStorage)
+	resources, err := newStorage(ctx, cfg)
 	if err != nil {
-		return fmt.Errorf("init file storage: %w", err)
+		return fmt.Errorf("init storage: %w", err)
 	}
+	defer resources.close()
 
-	// Без DSN оставляем сам интерфейс nil. Интерфейс с типизированным nil-указателем не равен nil.
-	var pgDB handler.Pinger
-	if cfg.Postgres.DSN != "" {
-		pool, err := postgres.NewPool(ctx, cfg.Postgres)
-		if err != nil {
-			return fmt.Errorf("init postgres pool: %w", err)
-		}
-		defer pool.Close()
-		pgDB = pool
-	}
-
-	svc := service.NewURLShortener(st)
-	router, err := handler.NewRouter(log, svc, pgDB, cfg.Handler)
+	svc := service.NewURLShortener(resources.storage)
+	router, err := handler.NewRouter(log, svc, resources.pinger, cfg.Handler)
 	if err != nil {
 		return fmt.Errorf("init router: %w", err)
 	}
