@@ -9,7 +9,7 @@
 export
 
 # Стандартная инструкция, чтобы не было конфликтов, если появятся файлы с такими именами.
-.PHONY: run test lint
+.PHONY: run test lint goose-status goose-up goose-one goose-down
 
 run:
 	go run ./cmd/shortener
@@ -20,3 +20,15 @@ test:
 lint:
 	go vet ./...
 	gofmt -l .
+
+goose-status:
+	goose -dir ./internal/storage/postgres/migrations postgres "$$DATABASE_DSN" status
+
+goose-up:
+	goose -dir internal/storage/postgres/migrations postgres "$$DATABASE_DSN" up
+
+goose-one:
+	goose -dir internal/storage/postgres/migrations postgres "$$DATABASE_DSN" up-by-one
+
+goose-down:
+	goose -dir internal/storage/postgres/migrations postgres "$$DATABASE_DSN" down
