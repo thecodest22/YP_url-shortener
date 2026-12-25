@@ -26,6 +26,7 @@ type Config struct {
 type handler struct {
 	logger  *zap.Logger
 	svc     urlShortener
+	pgDB    Pinger
 	baseURL string
 }
 
@@ -37,10 +38,16 @@ type urlShortener interface {
 	Resolve(ctx context.Context, id string) (url string, err error)
 }
 
+// Pinger проверяет доступность базы данных.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
 // NewRouter - создает новый корневой роутер с нужными хэндлерами.
 func NewRouter(
 	logger *zap.Logger,
 	svc urlShortener,
+	pgDB Pinger,
 	cfg Config,
 ) (http.Handler, error) {
 	if err := validateBaseURL(cfg.BaseURL); err != nil {
@@ -50,6 +57,7 @@ func NewRouter(
 	h := &handler{
 		logger:  logger,
 		svc:     svc,
+		pgDB:    pgDB,
 		baseURL: cfg.BaseURL,
 	}
 
@@ -63,6 +71,7 @@ func NewRouter(
 	mux.Use(limitRequestBody(maxDecompressedBodyBytes)) // После декомпресса тоже вешаем лимит размера
 	mux.Use(middleware.GetHead)                         // Добавляет обработку HEAD-запросов
 	mux.Get("/healthz", h.health)
+	mux.Get("/ping", h.pingPG)
 	mux.Post("/", h.shorten)
 	mux.Post("/api/shorten", h.shortenJSON)
 	mux.Get("/{id}", h.resolve)

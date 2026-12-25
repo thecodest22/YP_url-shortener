@@ -13,18 +13,13 @@ const (
 	retriesMax = 10 // Количество попыток записи в хранилище
 )
 
-type urlStorage interface {
-	Read(ctx context.Context, key string) (string, error)
-	Write(ctx context.Context, key, val string) error
-}
-
 // URLShortener - сервис для сокращения URL.
 type URLShortener struct {
-	storage urlStorage
+	storage storage.Storage
 }
 
 // NewURLShortener - создает структуру сервиса.
-func NewURLShortener(storage urlStorage) *URLShortener {
+func NewURLShortener(storage storage.Storage) *URLShortener {
 	return &URLShortener{storage: storage}
 }
 

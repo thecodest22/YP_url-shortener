@@ -5,6 +5,7 @@ import (
 	"github.com/thecodest22/YP_url-shortener/internal/httpserver"
 	"github.com/thecodest22/YP_url-shortener/internal/logger"
 	"github.com/thecodest22/YP_url-shortener/internal/storage/file"
+	"github.com/thecodest22/YP_url-shortener/internal/storage/postgres"
 )
 
 // Config - корневой конфиг приложения.
@@ -13,6 +14,7 @@ type Config struct {
 	Logger      logger.Config
 	Handler     handler.Config
 	FileStorage file.Config
+	Postgres    postgres.PostgresConfig
 }
 
 // Load собирает конфигурацию приложения.

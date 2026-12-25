@@ -41,6 +41,15 @@ func TestLoad(t *testing.T) {
 	fromEnv.Handler.BaseURL = "https://env.com"
 	fromEnv.FileStorage.Path = "env.json"
 
+	// DSN не читается из YAML (yaml:"-"), поэтому отдельные варианты только для CLI и env.
+	const testDSN = "postgres://user:pass@localhost:5432/db?sslmode=disable"
+
+	fromCLIWithDSN := defaults
+	fromCLIWithDSN.Postgres.DSN = testDSN
+
+	fromEnvWithDSN := defaults
+	fromEnvWithDSN.Postgres.DSN = testDSN
+
 	tests := []struct {
 		name        string
 		yamlContent []byte
@@ -73,6 +82,32 @@ func TestLoad(t *testing.T) {
 			args:        []string{"-b", "https://cli.com", "--file-storage-path", "cli.json"},
 			envs:        map[string]string{},
 			want:        fromCLI,
+		},
+		{
+			name:        "positive: database DSN from CLI flag",
+			yamlContent: nil,
+			args:        []string{"-d", testDSN},
+			envs:        map[string]string{},
+			want:        fromCLIWithDSN,
+		},
+		{
+			name:        "positive: database DSN from env overrides CLI flag",
+			yamlContent: nil,
+			args:        []string{"-d", "postgres://cli-db:5432/cli"},
+			envs:        map[string]string{"DATABASE_DSN": testDSN},
+			want:        fromEnvWithDSN,
+		},
+		{
+			name: "positive: database DSN is not read from YAML",
+			// Секция postgres в YAML присутствует, но DSN имеет тег yaml:"-",
+			// поэтому значение из файла не должно попасть в конфиг.
+			yamlContent: []byte(`
+                postgres:
+                  dsn: "postgres://from-yaml:5432/db"
+            `),
+			args: []string{},
+			envs: map[string]string{},
+			want: defaults,
 		},
 		{
 			name:        "positive: env values override program defaults",
@@ -159,6 +194,7 @@ func TestLoad(t *testing.T) {
 					"SERVER_ADDRESS",
 					"BASE_URL",
 					"FILE_STORAGE_PATH",
+					"DATABASE_DSN",
 				},
 			)
 
@@ -189,6 +225,7 @@ func TestLoadErrors(t *testing.T) {
 		"FILE_STORAGE_PATH",
 		"LOG_LEVEL",
 		"LOG_FORMAT",
+		"DATABASE_DSN",
 	})
 
 	missingPath := filepath.Join(t.TempDir(), "missing.yaml")

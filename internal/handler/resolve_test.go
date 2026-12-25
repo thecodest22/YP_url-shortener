@@ -153,7 +153,7 @@ func TestHandlerResolve(t *testing.T) {
 				},
 			}
 
-			router, err := NewRouter(logger, svc, cfg)
+			router, err := NewRouter(logger, svc, nil, cfg)
 			require.NoError(t, err, "router init failed")
 
 			w := httptest.NewRecorder()
