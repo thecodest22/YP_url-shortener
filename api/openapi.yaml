@@ -1,0 +1,222 @@
+openapi: 3.0.3
+
+info:
+  title: URL Shortener API
+  description: API сервиса сокращения URL.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8080
+
+tags:
+  - name: checks
+    description: Проверки работоспособности сервиса и его компонентов
+  - name: shortener
+    description: Операции сокращения и разрешения URL
+
+paths:
+  /healthz:
+    get:
+      tags:
+        - checks
+      summary: Проверить работоспособность HTTP-сервиса
+      operationId: healthCheck
+      responses:
+        "200":
+          description: Сервис отвечает
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: OK
+
+  /ping:
+    get:
+      tags:
+        - checks
+      summary: Проверить соединение с PostgreSQL
+      operationId: databasePing
+      responses:
+        "200":
+          description: PostgreSQL доступен
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: OK
+        "500":
+          description: PostgreSQL не настроен или недоступен
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+
+  /:
+    post:
+      tags:
+        - shortener
+      summary: Сократить URL из текстового тела запроса
+      operationId: shortenText
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+              format: uri
+              description: Исходный URL. Поддерживаются схемы http и https.
+              example: https://example.com/long/path
+      responses:
+        "201":
+          description: URL сокращен
+          content:
+            text/plain:
+              schema:
+                type: string
+                format: uri
+                example: http://localhost:8080/Ab3xYz91
+        "400":
+          description: Некорректное тело запроса или невалидный URL
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "415":
+          description: Неподдерживаемый Content-Encoding запроса
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "406":
+          description: Клиент не принимает доступный формат ответа
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "500":
+          description: Внутренняя ошибка сервиса
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+
+  /api/shorten:
+    post:
+      tags:
+        - shortener
+      summary: Сократить URL из JSON-запроса
+      operationId: shortenJSON
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShortenRequest"
+            example:
+              url: https://example.com/long/path
+      responses:
+        "201":
+          description: URL сокращен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShortenResponse"
+              example:
+                result: http://localhost:8080/Ab3xYz91
+        "400":
+          description: Некорректный JSON или невалидный URL
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "415":
+          description: Неподдерживаемый Content-Encoding запроса
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "406":
+          description: Клиент не принимает доступный формат ответа
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "500":
+          description: Внутренняя ошибка сервиса
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+
+  /{id}:
+    get:
+      tags:
+        - shortener
+      summary: Перенаправить на исходный URL
+      operationId: resolveURL
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Идентификатор сокращенной ссылки
+          schema:
+            type: string
+            minLength: 1
+            pattern: "^[A-Za-z0-9]+$"
+          example: Ab3xYz91
+      responses:
+        "307":
+          description: Временное перенаправление на исходный URL
+          headers:
+            Location:
+              description: Исходный URL
+              schema:
+                type: string
+                format: uri
+        "400":
+          description: Идентификатор не найден или некорректен
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "406":
+          description: Клиент не принимает доступный формат ответа
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "500":
+          description: Внутренняя ошибка сервиса
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+
+components:
+  schemas:
+    ShortenRequest:
+      type: object
+      required:
+        - url
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Исходный URL. Поддерживаются схемы http и https.
+          example: https://example.com/long/path
+
+    ShortenResponse:
+      type: object
+      required:
+        - result
+      properties:
+        result:
+          type: string
+          format: uri
+          description: Полная сокращенная ссылка.
+          example: http://localhost:8080/Ab3xYz91
+
+    ErrorMessage:
+      type: string
+      description: Текст сообщения об ошибке.
+      example: Bad Request
