@@ -6,8 +6,8 @@ import (
 	"github.com/thecodest22/YP_url-shortener/internal/handler"
 	"github.com/thecodest22/YP_url-shortener/internal/httpserver"
 	"github.com/thecodest22/YP_url-shortener/internal/logger"
-	"github.com/thecodest22/YP_url-shortener/internal/storage/db"
 	"github.com/thecodest22/YP_url-shortener/internal/storage/file"
+	"github.com/thecodest22/YP_url-shortener/internal/storage/postgres"
 )
 
 type rawServerConfig struct {
@@ -65,7 +65,7 @@ func (raw rawConfig) toConfig() Config {
 		FileStorage: file.Config{
 			Path: raw.FileStorage.Path,
 		},
-		Postgres: db.PostgresConfig{
+		Postgres: postgres.PostgresConfig{
 			DSN: raw.Postgres.DSN,
 		},
 	}

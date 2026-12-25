@@ -1,4 +1,4 @@
-package db
+package postgres
 
 import (
 	"context"
@@ -7,9 +7,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// NewPostgresPool создает потокобезопасный пул подключений к Postgres.
+// NewPool создает потокобезопасный пул подключений к Postgres.
 // NOTE: Проверка фактического соединения с БД не проводится.
-func NewPostgresPool(ctx context.Context, cfg PostgresConfig) (*pgxpool.Pool, error) {
+func NewPool(ctx context.Context, cfg PostgresConfig) (*pgxpool.Pool, error) {
 	if cfg.DSN == "" {
 		return nil, errors.New("DSN is required")
 	}

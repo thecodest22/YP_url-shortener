@@ -16,8 +16,8 @@ import (
 	"github.com/thecodest22/YP_url-shortener/internal/httpserver"
 	"github.com/thecodest22/YP_url-shortener/internal/logger"
 	"github.com/thecodest22/YP_url-shortener/internal/service"
-	"github.com/thecodest22/YP_url-shortener/internal/storage/db"
 	"github.com/thecodest22/YP_url-shortener/internal/storage/file"
+	"github.com/thecodest22/YP_url-shortener/internal/storage/postgres"
 )
 
 // Run - оркестрирует запуск приложения.
@@ -66,7 +66,7 @@ func Run() error {
 	// Без DSN оставляем сам интерфейс nil. Интерфейс с типизированным nil-указателем не равен nil.
 	var pgDB handler.Pinger
 	if cfg.Postgres.DSN != "" {
-		pool, err := db.NewPostgresPool(ctx, cfg.Postgres)
+		pool, err := postgres.NewPool(ctx, cfg.Postgres)
 		if err != nil {
 			return fmt.Errorf("init postgres pool: %w", err)
 		}

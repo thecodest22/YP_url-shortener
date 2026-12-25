@@ -1,4 +1,4 @@
-package db
+package postgres
 
 // PostgresConfig конфиг СУБД Postgres.
 type PostgresConfig struct {
