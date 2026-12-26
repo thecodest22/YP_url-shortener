@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sync"
 
@@ -114,7 +115,7 @@ func (s *Storage) Write(ctx context.Context, key, val string) error {
 	}
 
 	// Добавляем одну JSON Lines-запись в конец файла.
-	if err := appendRecord(s.path, rec); err != nil {
+	if err := appendRecords(s.path, []record{rec}); err != nil {
 		return fmt.Errorf("save URL storage: %w", err)
 	}
 
@@ -128,14 +129,72 @@ func (s *Storage) Write(ctx context.Context, key, val string) error {
 	return nil
 }
 
-// appendRecord добавляет одну JSON Lines-запись в конец файла.
-func appendRecord(path string, rec record) error {
+// WriteBatch атомарно дописывает пакет новых ссылок в JSON Lines-файл.
+func (s *Storage) WriteBatch(ctx context.Context, items []storage.BatchItem) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	itemsLen := len(items)
+
+	// Проверяем уникальность ID в memory-хранилище и среди текущего батча.
+	keys := make(map[string]struct{}, itemsLen)
+	records := make([]record, 0, itemsLen)
+	for i, item := range items {
+		// Вызываем чтение из memory-хранилища. Если ID уже существует - сразу отдаем ошибку,
+		// нужно перегенерить ID для всей пачки. Также ловим другие ошибки, кроме ErrNotExists (это как раз хорошо).
+		if _, err := s.memory.Read(ctx, item.Key); err == nil {
+			return storage.ErrAlreadyExists
+		} else if !errors.Is(err, storage.ErrNotExists) {
+			return fmt.Errorf("check URL storage item %d: %w", i, err)
+		}
+		if _, exists := keys[item.Key]; exists {
+			return storage.ErrAlreadyExists
+		}
+		keys[item.Key] = struct{}{}
+		records = append(records, record{ID: s.lastID + i + 1, ShortURL: item.Key, OriginalURL: item.Value})
+	}
+
+	// Сохраняем записи в файл.
+	if err := appendRecords(s.path, records); err != nil {
+		return fmt.Errorf("save URL storage batch: %w", err)
+	}
+
+	// Если удачно сохранили в файл, обновляем memory-хранилище. При записи тоже могут быть ошибки,
+	// но источник правды у нас файл, а мы его уже сохранили.
+	for _, item := range items {
+		if err := s.memory.Write(ctx, item.Key, item.Value); err != nil {
+			return fmt.Errorf("update URL storage index: %w", err)
+		}
+	}
+	s.lastID += itemsLen
+
+	return nil
+}
+
+// appendRecords добавляет JSON Lines-записи в конец файла.
+func appendRecords(path string, records []record) error {
+	// Будем накапливать сериализованные данные в буфер, а потом запишем одной операцией.
+	var data bytes.Buffer
+	encoder := json.NewEncoder(&data)
+
+	for _, rec := range records {
+		if err := encoder.Encode(rec); err != nil {
+			return err
+		}
+	}
+
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
 		return err
 	}
 
-	if err := json.NewEncoder(f).Encode(rec); err != nil {
+	// Записываем сразу все данные из буфера.
+	// Перестраховываемся и дополнительно сверяем количество записанных данных с количеством переданных.
+	n, err := f.Write(data.Bytes())
+	if err == nil && n != data.Len() {
+		err = io.ErrShortWrite
+	}
+	if err != nil {
 		_ = f.Close()
 		return err
 	}
