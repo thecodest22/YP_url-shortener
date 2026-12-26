@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"maps"
 	"sync"
 
 	"github.com/thecodest22/YP_url-shortener/internal/storage"
@@ -34,6 +35,30 @@ func (s *Storage) Write(_ context.Context, key, val string) error {
 
 	// Если все ОК, пишем значение.
 	s.urls[key] = val
+	return nil
+}
+
+// WriteBatch атомарно записывает пакет новых ссылок.
+func (s *Storage) WriteBatch(_ context.Context, items []storage.BatchItem) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// Складываем записи во временную мапу, чтобы до завершения проверки не менять основное хранилище.
+	// Так проверяем уникальность и среди существующих записей в мапе-хранилище, и среди самого batch.
+	pending := make(map[string]string, len(items))
+	for _, item := range items {
+		if _, exists := s.urls[item.Key]; exists {
+			return storage.ErrAlreadyExists
+		}
+		if _, exists := pending[item.Key]; exists {
+			return storage.ErrAlreadyExists
+		}
+		pending[item.Key] = item.Value
+	}
+
+	// Только если ошибок нет, обновляем мапу-хранилище наполненной батч-мапой - получаем атомарность записи.
+	// Mutex все еще удерживается, поэтому копирование происходит атомарно для остальных методов Storage.
+	maps.Copy(s.urls, pending)
 	return nil
 }
 
