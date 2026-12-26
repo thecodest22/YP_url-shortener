@@ -72,8 +72,9 @@ func NewRouter(
 	mux.Use(middleware.GetHead)                         // Добавляет обработку HEAD-запросов
 	mux.Get("/healthz", h.health)
 	mux.Get("/ping", h.pingPG)
-	mux.Post("/", h.shorten)
-	mux.Post("/api/shorten", h.shortenJSON)
+	// Через With применяем нужные миддлвари только к конкретным ручкам
+	mux.With(requireContentType(logger, "text/plain")).Post("/", h.shorten)
+	mux.With(requireContentType(logger, "application/json")).Post("/api/shorten", h.shortenJSON)
 	mux.Get("/{id}", h.resolve)
 	return mux, nil
 }
