@@ -148,6 +148,66 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorMessage"
 
+  /api/shorten/batch:
+    post:
+      tags:
+        - shortener
+      summary: Сократить пакет URL
+      operationId: shortenBatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 1
+              items:
+                $ref: "#/components/schemas/ShortenBatchRequestItem"
+            example:
+              - correlation_id: first
+                original_url: https://example.com/one
+              - correlation_id: second
+                original_url: https://example.com/two
+      responses:
+        "201":
+          description: URL-пакет сокращён
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ShortenBatchResponseItem"
+              example:
+                - correlation_id: first
+                  short_url: http://localhost:8080/Ab3xYz91
+                - correlation_id: second
+                  short_url: http://localhost:8080/x9y8z7w6
+        "400":
+          description: Некорректный JSON, пустой batch или ошибка валидации элемента
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+              example: "items[1].original_url: invalid URL"
+        "415":
+          description: Неподдерживаемый Content-Encoding запроса
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "406":
+          description: Клиент не принимает доступный формат ответа
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "500":
+          description: Внутренняя ошибка сервиса или хранилища
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+
   /{id}:
     get:
       tags:
@@ -211,6 +271,38 @@ components:
         - result
       properties:
         result:
+          type: string
+          format: uri
+          description: Полная сокращенная ссылка.
+          example: http://localhost:8080/Ab3xYz91
+
+    ShortenBatchRequestItem:
+      type: object
+      required:
+        - correlation_id
+        - original_url
+      properties:
+        correlation_id:
+          type: string
+          description: Идентификатор элемента для сопоставления с ответом.
+          example: first
+        original_url:
+          type: string
+          format: uri
+          description: Исходный URL. Поддерживаются схемы http и https.
+          example: https://example.com/one
+
+    ShortenBatchResponseItem:
+      type: object
+      required:
+        - correlation_id
+        - short_url
+      properties:
+        correlation_id:
+          type: string
+          description: Идентификатор элемента из запроса.
+          example: first
+        short_url:
           type: string
           format: uri
           description: Полная сокращенная ссылка.
