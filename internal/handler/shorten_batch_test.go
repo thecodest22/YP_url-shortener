@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -8,6 +9,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
+	"go.uber.org/zap"
+
+	"github.com/thecodest22/YP_url-shortener/internal/service"
 )
 
 func TestParseShortenBatchRequest(t *testing.T) {
@@ -56,4 +61,57 @@ func TestParseShortenBatchRequest(t *testing.T) {
 			assert.Equal(t, test.wantItems, items)
 		})
 	}
+}
+
+func TestShortenBatchHandler(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	svc := NewMockURLShortener(ctrl)
+	svc.EXPECT().
+		ShortenBatch(gomock.Any(), []string{"https://example.com/one", "https://example.com/two"}).
+		Return([]string{"first123", "second12"}, nil)
+
+	router, err := NewRouter(zap.NewNop(), svc, nil, Config{BaseURL: baseURL})
+	require.NoError(t, err)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/shorten/batch", strings.NewReader(`[
+		{"correlation_id":"client-two","original_url":"https://example.com/one"},
+		{"correlation_id":"client-one","original_url":"https://example.com/two"}
+	]`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+
+	router.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusCreated, rec.Code)
+	assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
+	assert.JSONEq(t, `[
+		{"correlation_id":"client-two","short_url":"http://test/first123"},
+		{"correlation_id":"client-one","short_url":"http://test/second12"}
+	]`, rec.Body.String())
+}
+
+func TestShortenBatchHandlerReturnsIndexedBusinessErrors(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	svc := NewMockURLShortener(ctrl)
+	svc.EXPECT().
+		ShortenBatch(gomock.Any(), []string{"https://example.com/one", "https://example.com/two"}).
+		Return(nil, service.BatchValidationErrors{
+			{Index: 0, Err: errors.New("invalid url")},
+			{Index: 1, Err: errors.New("unsupported scheme")},
+		})
+
+	router, err := NewRouter(zap.NewNop(), svc, nil, Config{BaseURL: baseURL})
+	require.NoError(t, err)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/shorten/batch", strings.NewReader(`[
+		{"correlation_id":"one","original_url":"https://example.com/one"},
+		{"correlation_id":"two","original_url":"https://example.com/two"}
+	]`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+
+	router.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Equal(t, "items[0].original_url: invalid url; items[1].original_url: unsupported scheme\n", rec.Body.String())
 }
