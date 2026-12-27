@@ -6,9 +6,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
+	"go.uber.org/zap"
+
+	"github.com/thecodest22/YP_url-shortener/internal/service"
 )
 
 // shortenBatchItem элемент массива батч-запроса на сокращение URL.
@@ -116,5 +120,80 @@ func batchFieldName(field string) string {
 		return "original_url"
 	default:
 		return field
+	}
+}
+
+// shortenBatchResponseItem элемент тела ответа на батч-запрос сокращения URL.
+type shortenBatchResponseItem struct {
+	CorrelationID string `json:"correlation_id"`
+	ShortURL      string `json:"short_url"`
+}
+
+func (h *handler) shortenBatch(w http.ResponseWriter, r *http.Request) {
+	items, err := parseShortenBatchRequest(r)
+	if err != nil {
+		h.logger.Debug("bad batch shorten request", requestIDField(r), zap.NamedError("err", err))
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	// Сюда складываем исходные URL с сохранением порядка, как в запросе. Т.к. количество заранее известно,
+	// объявляем слайс, заранее заполненный пустыми строками, и по индексу присваиваем значения.
+	originals := make([]string, len(items))
+	for i, item := range items {
+		originals[i] = item.OriginalURL
+	}
+
+	// Выполняем бизнес-логику, ждем ошибки бизнесовой валидации.
+	ids, err := h.svc.ShortenBatch(r.Context(), originals)
+	if err != nil {
+		var validationErrors service.BatchValidationErrors
+		// Если это ошибки валидации, отдаем их в том же формате, что и для транспортной валидации,
+		// т.е. с указанием индекса элемента (его берем не из цикла, а из самой ошибки!), и сообщения ошибки.
+		// Поле здесь не прокидываем через BatchValidationError, т.к. оно заранее известно - это original_url.
+		if errors.As(err, &validationErrors) {
+			messages := make([]string, len(validationErrors))
+			for i, validationErr := range validationErrors {
+				messages[i] = fmt.Sprintf("items[%d].original_url: %v", validationErr.Index, validationErr.Err)
+			}
+			message := strings.Join(messages, "; ")
+			h.logger.Debug("invalid batch URLs", requestIDField(r), zap.NamedError("err", err))
+			http.Error(w, message, http.StatusBadRequest)
+			return
+		}
+
+		// На прочие ошибки рантайма отдаем 500.
+		h.logger.Error("shorten batch failed", requestIDField(r), zap.NamedError("err", err))
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+
+	// Формируем ответ - слайс фиксированной длины. Для каждого элемента берем correlation_id по порядку из слайса,
+	// который пришел в запросе, и добавляем наш сокращенный URL (базовый URL + сгенеренный ID).
+	response := make([]shortenBatchResponseItem, len(items))
+	for i, item := range items {
+		shortURL, err := url.JoinPath(h.baseURL, ids[i])
+		if err != nil {
+			h.logger.Error("build batch short url", requestIDField(r), zap.NamedError("err", err))
+			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			return
+		}
+		response[i] = shortenBatchResponseItem{
+			CorrelationID: item.CorrelationID,
+			ShortURL:      shortURL,
+		}
+	}
+
+	body, err := json.Marshal(response)
+	if err != nil {
+		h.logger.Error("encode batch shorten response", requestIDField(r), zap.NamedError("err", err))
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	if _, err := w.Write(body); err != nil {
+		h.logger.Debug("write batch shorten response", requestIDField(r), zap.NamedError("err", err))
 	}
 }

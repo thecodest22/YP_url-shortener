@@ -58,6 +58,10 @@ func (s *mockURLShortener) Resolve(_ context.Context, id string) (string, error)
 	return s.res.retURL, s.res.retErr
 }
 
+func (s *mockURLShortener) ShortenBatch(_ context.Context, _ []string) ([]string, error) {
+	return nil, nil
+}
+
 func TestNewRouter(t *testing.T) {
 	tests := []struct {
 		name    string

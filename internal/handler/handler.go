@@ -36,6 +36,9 @@ type urlShortener interface {
 
 	// Resolve - вернуть оригинальный URL по его ID.
 	Resolve(ctx context.Context, id string) (url string, err error)
+
+	// ShortenBatch сокращает пакет URL и возвращает ID в порядке входных элементов.
+	ShortenBatch(ctx context.Context, originals []string) (ids []string, err error)
 }
 
 // Pinger проверяет доступность базы данных.
@@ -75,6 +78,7 @@ func NewRouter(
 	// Через With применяем нужные миддлвари только к конкретным ручкам
 	mux.With(requireContentType(logger, "text/plain")).Post("/", h.shorten)
 	mux.With(requireContentType(logger, "application/json")).Post("/api/shorten", h.shortenJSON)
+	mux.With(requireContentType(logger, "application/json")).Post("/api/shorten/batch", h.shortenBatch)
 	mux.Get("/{id}", h.resolve)
 	return mux, nil
 }
