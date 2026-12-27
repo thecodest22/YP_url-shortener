@@ -5,7 +5,7 @@ package config
 // между полным и сокращенным флагами и не дает собрать флаги в "-xyz".
 import "github.com/spf13/pflag"
 
-// Имя группы команд
+// Имя группы команд, имена флагов
 const (
 	shortenerCmdName        = "shortener"
 	configFlagName          = "config"
@@ -14,6 +14,7 @@ const (
 	logLevelFlagName        = "log-level"
 	logFormatFlagName       = "log-format"
 	fileStoragePathFlagName = "file-storage-path"
+	postgresDSNFlagName     = "database-dsn"
 )
 
 // cliOptions хранит значения из флагов "как есть".
@@ -24,6 +25,7 @@ type cliOptions struct {
 	LogLevel        string
 	LogFormat       string
 	FileStoragePath string
+	PostgresDSN     string
 }
 
 // newFlagSet создает набор флагов для группы команд и регистрирует флаги для парсинга.
@@ -82,6 +84,14 @@ func newFlagSet(cli *cliOptions) *pflag.FlagSet {
 		"path to JSON file for shortened URLs",
 	)
 
+	fs.StringVarP(
+		&cli.PostgresDSN,
+		postgresDSNFlagName,
+		"d",
+		defaultDatabaseDSN,
+		"data source name for postgres connection",
+	)
+
 	return fs
 }
 
@@ -105,5 +115,9 @@ func applyCLI(raw *rawConfig, cli cliOptions, fs *pflag.FlagSet) {
 
 	if fs.Changed(fileStoragePathFlagName) {
 		raw.FileStorage.Path = cli.FileStoragePath
+	}
+
+	if fs.Changed(postgresDSNFlagName) {
+		raw.Postgres.DSN = cli.PostgresDSN
 	}
 }

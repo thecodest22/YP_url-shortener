@@ -7,6 +7,7 @@ import (
 	"github.com/thecodest22/YP_url-shortener/internal/httpserver"
 	"github.com/thecodest22/YP_url-shortener/internal/logger"
 	"github.com/thecodest22/YP_url-shortener/internal/storage/file"
+	"github.com/thecodest22/YP_url-shortener/internal/storage/postgres"
 )
 
 type rawServerConfig struct {
@@ -28,6 +29,10 @@ type rawFileStorageConfig struct {
 	Path string `yaml:"path" env:"FILE_STORAGE_PATH"`
 }
 
+type rawPostgresConfig struct {
+	DSN string `yaml:"-" env:"DATABASE_DSN"`
+}
+
 // rawConfig - структура конфигов до окончательного преобразования.
 // Сначала инициализиурем ее дефолтами проги, а потом применим значения
 // из разных стадий сбора конфигов - файл, флаги, окружение.
@@ -38,6 +43,7 @@ type rawConfig struct {
 	Logger      rawLoggerConfig      `yaml:"logger"`
 	Handler     rawHandlerConfig     `yaml:"handler"`
 	FileStorage rawFileStorageConfig `yaml:"file_storage"`
+	Postgres    rawPostgresConfig    `yaml:"postgres"`
 }
 
 // toConfig возвращает Config со значениями rawConfig
@@ -58,6 +64,9 @@ func (raw rawConfig) toConfig() Config {
 		},
 		FileStorage: file.Config{
 			Path: raw.FileStorage.Path,
+		},
+		Postgres: postgres.PostgresConfig{
+			DSN: raw.Postgres.DSN,
 		},
 	}
 }

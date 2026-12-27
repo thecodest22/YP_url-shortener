@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
 	"net/url"
 	"strings"
@@ -12,24 +11,8 @@ import (
 	"go.uber.org/zap"
 )
 
-// isPlainText - проверяет, является ли Content-Type "text/plain".
-func isPlainText(contentType string) bool {
-	// Могут прислать не просто значение, например, "text/plain", а с доп. параметрами,
-	// например, "text/plain; charset=utf-8". Поэтому заюзаем либу, которая
-	// распарсит значение и отделит параметры от типа. Проверка будет регистронезависимой.
-	mediaType, _, err := mime.ParseMediaType(contentType)
-	return err == nil && mediaType == "text/plain"
-}
-
 // parseShortenRequest - достает сокращаемый URL из тела запроса.
-func parseShortenRequest(w http.ResponseWriter, r *http.Request) (string, error) {
-	// Проверяем заголовок "Content-Type"
-	if ct := r.Header.Get("Content-Type"); !isPlainText(ct) {
-		// Тут нет типа ошибки, поэтому врапать нечего.
-		// Если захотим снаружи отличать ошибку и возвращать 415, сделаем кастомную ошибку.
-		return "", fmt.Errorf("unsupported content type %q", ct)
-	}
-
+func parseShortenRequest(r *http.Request) (string, error) {
 	// NOTE! Тут в байтах отдает, поэтому нужно будет привести к стринге!
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -48,7 +31,7 @@ func parseShortenRequest(w http.ResponseWriter, r *http.Request) (string, error)
 
 // shorten - обрабатывает запрос на укорачивание URL.
 func (h *handler) shorten(w http.ResponseWriter, r *http.Request) {
-	originalURL, err := parseShortenRequest(w, r)
+	originalURL, err := parseShortenRequest(r)
 	if err != nil {
 		// По ТЗ любая кривой запрос - отдаем 400.
 		h.logger.Debug("bad shorten request", requestIDField(r), zap.NamedError("err", err))
