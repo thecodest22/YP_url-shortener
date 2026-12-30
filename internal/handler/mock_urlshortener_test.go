@@ -13,6 +13,7 @@ import (
 	context "context"
 	reflect "reflect"
 
+	service "github.com/thecodest22/YP_url-shortener/internal/service"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -56,10 +57,10 @@ func (mr *MockURLShortenerMockRecorder) Resolve(ctx, id any) *gomock.Call {
 }
 
 // Shorten mocks base method.
-func (m *MockURLShortener) Shorten(ctx context.Context, original string) (string, error) {
+func (m *MockURLShortener) Shorten(ctx context.Context, original string) (service.ShortenResult, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Shorten", ctx, original)
-	ret0, _ := ret[0].(string)
+	ret0, _ := ret[0].(service.ShortenResult)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -68,4 +69,57 @@ func (m *MockURLShortener) Shorten(ctx context.Context, original string) (string
 func (mr *MockURLShortenerMockRecorder) Shorten(ctx, original any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Shorten", reflect.TypeOf((*MockURLShortener)(nil).Shorten), ctx, original)
+}
+
+// ShortenBatch mocks base method.
+func (m *MockURLShortener) ShortenBatch(ctx context.Context, originals []string) ([]service.ShortenResult, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ShortenBatch", ctx, originals)
+	ret0, _ := ret[0].([]service.ShortenResult)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ShortenBatch indicates an expected call of ShortenBatch.
+func (mr *MockURLShortenerMockRecorder) ShortenBatch(ctx, originals any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ShortenBatch", reflect.TypeOf((*MockURLShortener)(nil).ShortenBatch), ctx, originals)
+}
+
+// MockPinger is a mock of Pinger interface.
+type MockPinger struct {
+	ctrl     *gomock.Controller
+	recorder *MockPingerMockRecorder
+	isgomock struct{}
+}
+
+// MockPingerMockRecorder is the mock recorder for MockPinger.
+type MockPingerMockRecorder struct {
+	mock *MockPinger
+}
+
+// NewMockPinger creates a new mock instance.
+func NewMockPinger(ctrl *gomock.Controller) *MockPinger {
+	mock := &MockPinger{ctrl: ctrl}
+	mock.recorder = &MockPingerMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockPinger) EXPECT() *MockPingerMockRecorder {
+	return m.recorder
+}
+
+// Ping mocks base method.
+func (m *MockPinger) Ping(ctx context.Context) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Ping", ctx)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Ping indicates an expected call of Ping.
+func (mr *MockPingerMockRecorder) Ping(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Ping", reflect.TypeOf((*MockPinger)(nil).Ping), ctx)
 }

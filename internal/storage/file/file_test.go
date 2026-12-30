@@ -19,7 +19,8 @@ func TestStorage_Restart(t *testing.T) {
 	cfg := Config{Path: filepath.Join(t.TempDir(), "urls.json")}
 	s, err := New(cfg)
 	require.NoError(t, err)
-	require.NoError(t, s.Write(t.Context(), "first", "https://example.com/1"))
+	_, err = s.Write(t.Context(), "first", "https://example.com/1")
+	require.NoError(t, err)
 
 	// Имитируем перезапуск: у нового экземпляра нет доступа к прежнему индексу.
 	reopened, err := New(cfg)
@@ -28,9 +29,10 @@ func TestStorage_Restart(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "https://example.com/1", url)
 
-	err = reopened.Write(t.Context(), "first", "https://example.com/other")
+	_, err = reopened.Write(t.Context(), "first", "https://example.com/other")
 	require.ErrorIs(t, err, storage.ErrAlreadyExists)
-	require.NoError(t, reopened.Write(t.Context(), "second", "https://example.com/2"))
+	_, err = reopened.Write(t.Context(), "second", "https://example.com/2")
+	require.NoError(t, err)
 
 	data, err := os.ReadFile(cfg.Path)
 	require.NoError(t, err)
@@ -69,7 +71,8 @@ func TestNew(t *testing.T) {
 		assert.Equal(t, data[:bytes.IndexByte([]byte(data), '\n')+1], string(trimmed))
 
 		// Новая запись не склеивается с обрезанным хвостом.
-		require.NoError(t, s.Write(t.Context(), "third", "https://example.com/3"))
+		_, err = s.Write(t.Context(), "third", "https://example.com/3")
+		require.NoError(t, err)
 		rewritten, err := os.ReadFile(path)
 		require.NoError(t, err)
 		lines := bytes.Split(bytes.TrimSpace(rewritten), []byte("\n"))
@@ -106,12 +109,14 @@ func TestStorage_FailedWrite(t *testing.T) {
 
 	// Каталог на месте файла гарантирует ошибку открытия на запись независимо от прав пользователя.
 	require.NoError(t, os.Mkdir(path, 0700))
-	require.Error(t, s.Write(t.Context(), "key", "https://example.com/failed"))
+	_, err = s.Write(t.Context(), "key", "https://example.com/failed")
+	require.Error(t, err)
 	_, err = s.Read(t.Context(), "key")
 	assert.ErrorIs(t, err, storage.ErrNotExists)
 
 	require.NoError(t, os.Remove(path))
-	require.NoError(t, s.Write(t.Context(), "key", "https://example.com/retry"))
+	_, err = s.Write(t.Context(), "key", "https://example.com/retry")
+	require.NoError(t, err)
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.Equal(t, "{\"id\":1,\"short_url\":\"key\",\"original_url\":\"https://example.com/retry\"}\n", string(data))
@@ -127,7 +132,8 @@ func TestStorage_ConcurrentWrites(t *testing.T) {
 	for i := range count {
 		wg.Go(func() {
 			key := fmt.Sprintf("key%d", i)
-			assert.NoError(t, s.Write(t.Context(), key, "https://example.com/"+key))
+			_, err := s.Write(t.Context(), key, "https://example.com/"+key)
+			assert.NoError(t, err)
 		})
 	}
 	wg.Wait()

@@ -28,3 +28,7 @@ urls.json
 # Temp directories
 tmp/
 temp/
+
+# Sensitive data
+*.env
+!example.env

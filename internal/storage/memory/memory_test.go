@@ -61,7 +61,7 @@ func TestStorage_Write(t *testing.T) {
 		t.Run(fmt.Sprintf("test #%d %s", i+1, test.name), func(t *testing.T) {
 			st := New()
 			st.urls = maps.Clone(test.initURLs)
-			err := st.Write(ctx, test.key, test.url)
+			_, err := st.Write(ctx, test.key, test.url)
 			assert.ErrorIs(t, err, test.wantErr, "Write unexpected error")
 			assert.Equal(t, test.wantURLs, st.urls, "unexpected storage state after Write")
 		})

@@ -9,8 +9,15 @@ import (
 	"github.com/thecodest22/YP_url-shortener/internal/service"
 )
 
-// writeShortenError логирует ошибку Shorten и отправляет HTTP-ответ.
-// Вызывается только для ненулевой ошибки.
+// shortenStatus хэлпер для выбора статуса ответа со ссылкой. Для уже существующего URL по ТЗ возвращаем 409.
+func shortenStatus(created bool) int {
+	if created {
+		return http.StatusCreated
+	}
+	return http.StatusConflict
+}
+
+// writeShortenError - хэлпер, логирует ошибку сокращения URL и отправляет HTTP-ответ.
 func (h *handler) writeShortenError(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, service.ErrInvalidURL) {
 		h.logger.Debug("invalid url", requestIDField(r), zap.NamedError("err", err))

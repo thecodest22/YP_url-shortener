@@ -183,6 +183,46 @@ func TestApplyCLI(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "positive: database DSN flag overrides existing values",
+			args: []string{"-d", "postgres://user:pass@localhost:5432/db?sslmode=disable"},
+			want: rawConfig{
+				Server: rawServerConfig{
+					Addr:              "localhost:9090",
+					ReadHeaderTimeout: defaultReadHeaderTimeout,
+					ShutdownTimeout:   defaultShutdownTimeout,
+				},
+				Logger: rawLoggerConfig{
+					Level:  "debug",
+					Format: "text",
+				},
+				Handler: rawHandlerConfig{
+					BaseURL: "https://ya.ru",
+				},
+				Postgres: rawPostgresConfig{
+					DSN: "postgres://user:pass@localhost:5432/db?sslmode=disable",
+				},
+			},
+		},
+		{
+			name: "positive: absent database DSN flag preserves existing values",
+			// Дефолт флага - пустая строка, но applyCLI срабатывает только по fs.Changed.
+			args: []string{"-l", "warn"},
+			want: rawConfig{
+				Server: rawServerConfig{
+					Addr:              "localhost:9090",
+					ReadHeaderTimeout: defaultReadHeaderTimeout,
+					ShutdownTimeout:   defaultShutdownTimeout,
+				},
+				Logger: rawLoggerConfig{
+					Level:  "warn",
+					Format: "text",
+				},
+				Handler: rawHandlerConfig{
+					BaseURL: "https://ya.ru",
+				},
+			},
+		},
 	}
 
 	for i, test := range tests {

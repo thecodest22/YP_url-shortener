@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
+	"github.com/thecodest22/YP_url-shortener/internal/service"
 	"github.com/thecodest22/YP_url-shortener/internal/testutil"
 )
 
@@ -46,16 +47,20 @@ type mockURLShortener struct {
 // Объявляем методы на моке сервиса, чтобы он имплементировал ожидаемый интерфейс,
 // возвращал какие-то преднастроенные данные, но реально ничего не делал (походы в хранилище и т.д.).
 // ---------------------
-func (s *mockURLShortener) Shorten(_ context.Context, url string) (string, error) {
+func (s *mockURLShortener) Shorten(_ context.Context, url string) (service.ShortenResult, error) {
 	s.sht.calls++
 	s.sht.argURL = url
-	return s.sht.retID, s.sht.retErr
+	return service.ShortenResult{ShortID: s.sht.retID, Created: s.sht.retErr == nil}, s.sht.retErr
 }
 
 func (s *mockURLShortener) Resolve(_ context.Context, id string) (string, error) {
 	s.res.calls++
 	s.res.argID = id
 	return s.res.retURL, s.res.retErr
+}
+
+func (s *mockURLShortener) ShortenBatch(_ context.Context, _ []string) ([]service.ShortenResult, error) {
+	return nil, nil
 }
 
 func TestNewRouter(t *testing.T) {
@@ -111,7 +116,7 @@ func TestNewRouter(t *testing.T) {
 	for i, test := range tests {
 		t.Run(fmt.Sprintf("test #%d %s", i+1, test.name), func(t *testing.T) {
 
-			router, err := NewRouter(nil, nil, test.cfg)
+			router, err := NewRouter(nil, nil, nil, test.cfg)
 
 			// ------- Проверки -------
 			if test.wantErr != nil {
@@ -173,7 +178,7 @@ func TestRouter_Routing(t *testing.T) {
 		t.Run(fmt.Sprintf("test #%d %s", i+1, test.name), func(t *testing.T) {
 			svc := &mockURLShortener{}
 
-			router, err := NewRouter(logger, svc, cfg)
+			router, err := NewRouter(logger, svc, nil, cfg)
 			require.NoError(t, err, "router init failed")
 
 			w := httptest.NewRecorder()

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
 	"net/url"
 	"strings"
@@ -42,23 +41,8 @@ func (req *shortenRequest) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// isAppJSON проверяет, является ли Content-Type "application/json".
-func isAppJSON(contentType string) bool {
-	// Распарсим значение, игнорируя возможные параметры. Проверка будет регистронезависимой.
-	mediaType, _, err := mime.ParseMediaType(contentType)
-	return err == nil && mediaType == "application/json"
-}
-
 // parseShortenJSONRequest достает сокращаемый URL из тела запроса.
-func parseShortenJSONRequest(
-	w http.ResponseWriter,
-	r *http.Request,
-) (shortenRequest, error) {
-	// Проверяем заголовок "Content-Type"
-	if ct := r.Header.Get("Content-Type"); !isAppJSON(ct) {
-		return shortenRequest{}, fmt.Errorf("unsupported content type %q", ct)
-	}
-
+func parseShortenJSONRequest(r *http.Request) (shortenRequest, error) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		return shortenRequest{}, fmt.Errorf("read body: %w", err)
@@ -74,7 +58,7 @@ func parseShortenJSONRequest(
 
 // shortenJSON обрабатывает запрос на укорачивание URL.
 func (h *handler) shortenJSON(w http.ResponseWriter, r *http.Request) {
-	req, err := parseShortenJSONRequest(w, r)
+	req, err := parseShortenJSONRequest(r)
 	if err != nil {
 		h.logger.Debug("bad JSON shorten request", requestIDField(r), zap.NamedError("err", err))
 		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
@@ -82,19 +66,19 @@ func (h *handler) shortenJSON(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Если все ОК, запускаем функцию сервиса.
-	id, err := h.svc.Shorten(r.Context(), req.URL)
+	result, err := h.svc.Shorten(r.Context(), req.URL)
 	if err != nil {
 		h.writeShortenError(w, r, err)
 		return
 	}
 
-	shortURL, err := url.JoinPath(h.baseURL, id)
+	shortURL, err := url.JoinPath(h.baseURL, result.ShortID)
 	if err != nil {
 		h.logger.Error(
 			"build short url",
 			requestIDField(r),
 			zap.String("base_url", h.baseURL),
-			zap.String("id", id),
+			zap.String("id", result.ShortID),
 			zap.NamedError("err", err),
 		)
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
@@ -113,7 +97,7 @@ func (h *handler) shortenJSON(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
+	w.WriteHeader(shortenStatus(result.Created))
 
 	if _, err := w.Write(body); err != nil {
 		h.logger.Debug("write shorten response", requestIDField(r), zap.NamedError("err", err))
