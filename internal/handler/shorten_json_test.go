@@ -325,7 +325,7 @@ func TestHandlerShortenJSON(t *testing.T) {
 			if test.wantShorten.calls > 0 {
 				svc.EXPECT().
 					Shorten(gomock.Any(), test.wantShorten.takeURL). // gomock.Any() разрешает любое значение контекста.
-					Return(test.setShorten.retID, test.setShorten.retErr).
+					Return(service.ShortenResult{ShortID: test.setShorten.retID, Created: test.setShorten.retErr == nil}, test.setShorten.retErr).
 					Times(test.wantShorten.calls)
 			}
 

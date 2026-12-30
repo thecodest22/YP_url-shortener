@@ -68,7 +68,10 @@ func TestShortenBatchHandler(t *testing.T) {
 	svc := NewMockURLShortener(ctrl)
 	svc.EXPECT().
 		ShortenBatch(gomock.Any(), []string{"https://example.com/one", "https://example.com/two"}).
-		Return([]string{"first123", "second12"}, nil)
+		Return([]service.ShortenResult{
+			{ShortID: "first123", Created: false},
+			{ShortID: "second12", Created: true},
+		}, nil)
 
 	router, err := NewRouter(zap.NewNop(), svc, nil, Config{BaseURL: baseURL})
 	require.NoError(t, err)

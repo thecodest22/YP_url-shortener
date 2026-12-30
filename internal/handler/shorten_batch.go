@@ -145,7 +145,7 @@ func (h *handler) shortenBatch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Выполняем бизнес-логику, ждем ошибки бизнесовой валидации.
-	ids, err := h.svc.ShortenBatch(r.Context(), originals)
+	results, err := h.svc.ShortenBatch(r.Context(), originals)
 	if err != nil {
 		var validationErrors service.BatchValidationErrors
 		// Если это ошибки валидации, отдаем их в том же формате, что и для транспортной валидации,
@@ -172,7 +172,7 @@ func (h *handler) shortenBatch(w http.ResponseWriter, r *http.Request) {
 	// который пришел в запросе, и добавляем наш сокращенный URL (базовый URL + сгенеренный ID).
 	response := make([]shortenBatchResponseItem, len(items))
 	for i, item := range items {
-		shortURL, err := url.JoinPath(h.baseURL, ids[i])
+		shortURL, err := url.JoinPath(h.baseURL, results[i].ShortID)
 		if err != nil {
 			h.logger.Error("build batch short url", requestIDField(r), zap.NamedError("err", err))
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)

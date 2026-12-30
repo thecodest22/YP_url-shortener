@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"sync"
 
 	"github.com/thecodest22/YP_url-shortener/internal/storage"
 	"github.com/thecodest22/YP_url-shortener/internal/storage/memory"
@@ -22,7 +21,6 @@ type record struct {
 
 // Storage хранит ссылки в JSON-файле и поддерживает индекс для чтения из памяти.
 type Storage struct {
-	mu     sync.RWMutex
 	path   string
 	memory *memory.Storage
 	lastID int
@@ -75,7 +73,7 @@ func New(cfg Config) (*Storage, error) {
 			return nil, fmt.Errorf("decode URL storage record: %w", err)
 		}
 
-		if err := s.memory.Write(context.Background(), rec.ShortURL, rec.OriginalURL); err != nil {
+		if err := s.memory.Restore(rec.ShortURL, rec.OriginalURL); err != nil {
 			return nil, fmt.Errorf("restore URL storage index: %w", err)
 		}
 		s.lastID = max(s.lastID, rec.ID)
@@ -92,83 +90,32 @@ func New(cfg Config) (*Storage, error) {
 }
 
 // Read возвращает исходный URL по короткому идентификатору.
-func (s *Storage) Read(ctx context.Context, key string) (string, error) {
-	return s.memory.Read(ctx, key)
+func (s *Storage) Read(ctx context.Context, shortID string) (string, error) {
+	return s.memory.Read(ctx, shortID)
 }
 
 // Write сохраняет новую ссылку, не перезаписывая существующий ключ.
-func (s *Storage) Write(ctx context.Context, key, val string) error {
-	// Объявляем лок строго ДО начала чтения или записи. Иначе две горутины вычислят одинаковый ID для записей.
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if _, err := s.memory.Read(ctx, key); err == nil {
-		return storage.ErrAlreadyExists
-	} else if !errors.Is(err, storage.ErrNotExists) {
-		return fmt.Errorf("check URL storage: %w", err)
-	}
-
-	rec := record{
-		ID:          s.lastID + 1,
-		ShortURL:    key,
-		OriginalURL: val,
-	}
-
-	// Добавляем одну JSON Lines-запись в конец файла.
-	if err := appendRecords(s.path, []record{rec}); err != nil {
-		return fmt.Errorf("save URL storage: %w", err)
-	}
-
-	// Если запись удалась, сохраняем также в рантайм-хранилище.
-	if err := s.memory.Write(ctx, key, val); err != nil {
-		return fmt.Errorf("update URL storage index: %w", err)
-	}
-
-	// Делаем ссылку доступной для чтения только после успешной записи в файл и в рантайм-хранилище.
-	s.lastID++
-	return nil
+func (s *Storage) Write(ctx context.Context, shortID, originalURL string) (storage.WriteResult, error) {
+	results, err := s.WriteBatch(ctx, []storage.BatchItem{{ShortID: shortID, OriginalURL: originalURL}})
+	return results[originalURL], err
 }
 
-// WriteBatch атомарно дописывает пакет новых ссылок в JSON Lines-файл.
-func (s *Storage) WriteBatch(ctx context.Context, items []storage.BatchItem) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	itemsLen := len(items)
-
-	// Проверяем уникальность ID в memory-хранилище и среди текущего батча.
-	keys := make(map[string]struct{}, itemsLen)
-	records := make([]record, 0, itemsLen)
-	for i, item := range items {
-		// Вызываем чтение из memory-хранилища. Если ID уже существует - сразу отдаем ошибку,
-		// нужно перегенерить ID для всей пачки. Также ловим другие ошибки, кроме ErrNotExists (это как раз хорошо).
-		if _, err := s.memory.Read(ctx, item.Key); err == nil {
-			return storage.ErrAlreadyExists
-		} else if !errors.Is(err, storage.ErrNotExists) {
-			return fmt.Errorf("check URL storage item %d: %w", i, err)
+// WriteBatch дописывает только новые ссылки в JSON Lines-файл.
+func (s *Storage) WriteBatch(ctx context.Context, items []storage.BatchItem) (map[string]storage.WriteResult, error) {
+	// Проверка ключей, нумерация и обновление индексов идут под одной блокировкой.
+	// Иначе две горутины могут вычислить одинаковые ID. Индекс меняем только после записи в файл.
+	// Функция дозаписи в persist-хранилище идет по элементам, создает значения записей и вызывает дозапись в файл.
+	return s.memory.WriteBatchWith(ctx, items, func(fresh []storage.BatchItem) error {
+		records := make([]record, len(fresh))
+		for i, item := range fresh {
+			records[i] = record{ID: s.lastID + i + 1, ShortURL: item.ShortID, OriginalURL: item.OriginalURL}
 		}
-		if _, exists := keys[item.Key]; exists {
-			return storage.ErrAlreadyExists
+		if err := appendRecords(s.path, records); err != nil {
+			return fmt.Errorf("save URL storage batch: %w", err)
 		}
-		keys[item.Key] = struct{}{}
-		records = append(records, record{ID: s.lastID + i + 1, ShortURL: item.Key, OriginalURL: item.Value})
-	}
-
-	// Сохраняем записи в файл.
-	if err := appendRecords(s.path, records); err != nil {
-		return fmt.Errorf("save URL storage batch: %w", err)
-	}
-
-	// Если удачно сохранили в файл, обновляем memory-хранилище. При записи тоже могут быть ошибки,
-	// но источник правды у нас файл, а мы его уже сохранили.
-	for _, item := range items {
-		if err := s.memory.Write(ctx, item.Key, item.Value); err != nil {
-			return fmt.Errorf("update URL storage index: %w", err)
-		}
-	}
-	s.lastID += itemsLen
-
-	return nil
+		s.lastID += len(fresh)
+		return nil
+	})
 }
 
 // appendRecords добавляет JSON Lines-записи в конец файла.

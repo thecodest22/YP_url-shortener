@@ -40,7 +40,7 @@ func (h *handler) shorten(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Если все ОК, запускаем функцию сервиса.
-	id, err := h.svc.Shorten(r.Context(), originalURL)
+	result, err := h.svc.Shorten(r.Context(), originalURL)
 	if err != nil {
 		h.writeShortenError(w, r, err)
 		return
@@ -48,13 +48,13 @@ func (h *handler) shorten(w http.ResponseWriter, r *http.Request) {
 
 	// Соединяем базовый URL со сгенерированным ID, чтобы получить строку, как в ТЗ.
 	// Заюзаем либу, т.к. она корректно соединит через слэши. На ошибку отдаем 500.
-	shortURL, err := url.JoinPath(h.baseURL, id)
+	shortURL, err := url.JoinPath(h.baseURL, result.ShortID)
 	if err != nil {
 		h.logger.Error(
 			"build short url",
 			requestIDField(r),
 			zap.String("base_url", h.baseURL),
-			zap.String("id", id),
+			zap.String("id", result.ShortID),
 			zap.NamedError("err", err),
 		)
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
@@ -63,7 +63,7 @@ func (h *handler) shorten(w http.ResponseWriter, r *http.Request) {
 
 	// Задаем заголовки, отправляем заголовки и ответ.
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.WriteHeader(http.StatusCreated)
+	w.WriteHeader(shortenStatus(result.Created))
 	// Можно писать через io.WriteString. Она проверяет у писателя метод, позволяющий писать без перевода в байты.
 	// Тогда, в отличие от w.Write([]byte(string)), не будет создаваться копия строки.
 	// Если же такого метода нет, то она вызовет штатный w.Write([]byte(string)).

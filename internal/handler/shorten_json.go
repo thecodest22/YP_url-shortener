@@ -66,19 +66,19 @@ func (h *handler) shortenJSON(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Если все ОК, запускаем функцию сервиса.
-	id, err := h.svc.Shorten(r.Context(), req.URL)
+	result, err := h.svc.Shorten(r.Context(), req.URL)
 	if err != nil {
 		h.writeShortenError(w, r, err)
 		return
 	}
 
-	shortURL, err := url.JoinPath(h.baseURL, id)
+	shortURL, err := url.JoinPath(h.baseURL, result.ShortID)
 	if err != nil {
 		h.logger.Error(
 			"build short url",
 			requestIDField(r),
 			zap.String("base_url", h.baseURL),
-			zap.String("id", id),
+			zap.String("id", result.ShortID),
 			zap.NamedError("err", err),
 		)
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
@@ -97,7 +97,7 @@ func (h *handler) shortenJSON(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
+	w.WriteHeader(shortenStatus(result.Created))
 
 	if _, err := w.Write(body); err != nil {
 		h.logger.Debug("write shorten response", requestIDField(r), zap.NamedError("err", err))

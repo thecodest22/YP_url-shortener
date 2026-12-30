@@ -97,7 +97,7 @@ func TestServiceResolve(t *testing.T) {
 			// Проверяем, что Read хранилища был вызван или не вызван, а если вызван, то с каким аргументом.
 			assert.Equal(t, test.wantReadCalls, calls, "unexpected storage Read calls")
 			if calls > 0 {
-				assert.Equal(t, test.id, st.readCalledArgs[calls-1].key, "Read called with an unexpected key")
+				assert.Equal(t, test.id, st.readCalledArgs[calls-1].shortID, "Read called with an unexpected key")
 			}
 
 			assert.Empty(t, st.writeCalledArgs, "Resolve must not call Write")

@@ -10,7 +10,21 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/thecodest22/YP_url-shortener/internal/storage"
+	"github.com/thecodest22/YP_url-shortener/internal/storage/memory"
 )
+
+func TestShortenExistingURL(t *testing.T) {
+	svc := NewURLShortener(memory.New())
+	const original = "https://example.org/one"
+	first, err := svc.Shorten(t.Context(), original)
+	require.NoError(t, err)
+	require.True(t, first.Created)
+
+	repeated, err := svc.Shorten(t.Context(), original)
+	require.NoError(t, err)
+	assert.False(t, repeated.Created)
+	assert.Equal(t, first.ShortID, repeated.ShortID)
+}
 
 func TestServiceShorten(t *testing.T) {
 	writeErr := errors.New("storage write unexpected error")
@@ -112,7 +126,7 @@ func TestServiceShorten(t *testing.T) {
 			}
 			svc := NewURLShortener(st)
 
-			id, err := svc.Shorten(ctx, test.originalURL)
+			result, err := svc.Shorten(ctx, test.originalURL)
 			calls := len(st.writeCalledArgs)
 
 			// ------ Проверки -------
@@ -120,22 +134,23 @@ func TestServiceShorten(t *testing.T) {
 				require.NoError(t, err, "must return no error")
 				// Если Shorten отработал без ошибок, делаем проверки результата:
 				// 1) сравниваем длину полученного ID
-				assert.Len(t, id, idLen, "unexpected length of returned ID")
+				assert.True(t, result.Created)
+				assert.Len(t, result.ShortID, idLen, "unexpected length of returned ID")
 				// 2) если вообще были вызовы Write, проверяем, что по итогу Shorten вернула тот же ID,
 				// с которым в конечном итоге отработала Write.
 				if calls > 0 {
-					assert.Equal(t, st.writeCalledArgs[calls-1].key, id, "ID from Shorten must match ID into Write")
+					assert.Equal(t, st.writeCalledArgs[calls-1].shortID, result.ShortID, "ID from Shorten must match ID into Write")
 				}
 			} else {
 				require.ErrorIs(t, err, test.wantShortenErr, "unexpected error return from Shorten")
-				assert.Empty(t, id, "ID must be empty on failure")
+				assert.Zero(t, result, "result must be empty on failure")
 			}
 			// Здесь проверяем через require, чтобы сразу тест отвалился, иначе дальше
 			// рискуем получить панику из-за несуществующего индекса.
 			require.Equal(t, test.wantWriteCalls, calls, "unexpected storage Write calls")
 
 			for _, call := range st.writeCalledArgs {
-				assert.Equal(t, test.originalURL, call.val, "storage Write called with unexpected argument")
+				assert.Equal(t, test.originalURL, call.originalURL, "storage Write called with unexpected argument")
 			}
 
 			assert.Empty(t, st.readCalledArgs, "Shorten must not call Read")

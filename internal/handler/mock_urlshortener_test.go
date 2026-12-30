@@ -13,6 +13,7 @@ import (
 	context "context"
 	reflect "reflect"
 
+	service "github.com/thecodest22/YP_url-shortener/internal/service"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -56,10 +57,10 @@ func (mr *MockURLShortenerMockRecorder) Resolve(ctx, id any) *gomock.Call {
 }
 
 // Shorten mocks base method.
-func (m *MockURLShortener) Shorten(ctx context.Context, original string) (string, error) {
+func (m *MockURLShortener) Shorten(ctx context.Context, original string) (service.ShortenResult, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Shorten", ctx, original)
-	ret0, _ := ret[0].(string)
+	ret0, _ := ret[0].(service.ShortenResult)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -71,10 +72,10 @@ func (mr *MockURLShortenerMockRecorder) Shorten(ctx, original any) *gomock.Call 
 }
 
 // ShortenBatch mocks base method.
-func (m *MockURLShortener) ShortenBatch(ctx context.Context, originals []string) ([]string, error) {
+func (m *MockURLShortener) ShortenBatch(ctx context.Context, originals []string) ([]service.ShortenResult, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ShortenBatch", ctx, originals)
-	ret0, _ := ret[0].([]string)
+	ret0, _ := ret[0].([]service.ShortenResult)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

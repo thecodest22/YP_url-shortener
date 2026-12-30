@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestIsUniqueViolation(t *testing.T) {
+func TestIsShortURLConflict(t *testing.T) {
 	tests := []struct {
 		name string
 		err  error
@@ -17,13 +17,17 @@ func TestIsUniqueViolation(t *testing.T) {
 	}{
 		{
 			name: "postgres unique violation",
-			err:  &pgconn.PgError{Code: "23505"},
+			err:  &pgconn.PgError{Code: "23505", ConstraintName: "urls_short_url_key"},
 			want: true,
 		},
 		{
 			name: "wrapped postgres unique violation",
-			err:  fmt.Errorf("insert failed: %w", &pgconn.PgError{Code: "23505"}),
+			err:  fmt.Errorf("insert failed: %w", &pgconn.PgError{Code: "23505", ConstraintName: "urls_short_url_key"}),
 			want: true,
+		},
+		{
+			name: "original URL conflict is not an ID collision",
+			err:  &pgconn.PgError{Code: "23505", ConstraintName: "urls_original_url_key"},
 		},
 		{
 			name: "other postgres error",
@@ -39,7 +43,7 @@ func TestIsUniqueViolation(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			assert.Equal(t, test.want, isUniqueViolation(test.err))
+			assert.Equal(t, test.want, isShortURLConflict(test.err))
 		})
 	}
 }

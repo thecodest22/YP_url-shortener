@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
+	"github.com/thecodest22/YP_url-shortener/internal/service"
 	"github.com/thecodest22/YP_url-shortener/internal/testutil"
 )
 
@@ -46,10 +47,10 @@ type mockURLShortener struct {
 // Объявляем методы на моке сервиса, чтобы он имплементировал ожидаемый интерфейс,
 // возвращал какие-то преднастроенные данные, но реально ничего не делал (походы в хранилище и т.д.).
 // ---------------------
-func (s *mockURLShortener) Shorten(_ context.Context, url string) (string, error) {
+func (s *mockURLShortener) Shorten(_ context.Context, url string) (service.ShortenResult, error) {
 	s.sht.calls++
 	s.sht.argURL = url
-	return s.sht.retID, s.sht.retErr
+	return service.ShortenResult{ShortID: s.sht.retID, Created: s.sht.retErr == nil}, s.sht.retErr
 }
 
 func (s *mockURLShortener) Resolve(_ context.Context, id string) (string, error) {
@@ -58,7 +59,7 @@ func (s *mockURLShortener) Resolve(_ context.Context, id string) (string, error)
 	return s.res.retURL, s.res.retErr
 }
 
-func (s *mockURLShortener) ShortenBatch(_ context.Context, _ []string) ([]string, error) {
+func (s *mockURLShortener) ShortenBatch(_ context.Context, _ []string) ([]service.ShortenResult, error) {
 	return nil, nil
 }
 

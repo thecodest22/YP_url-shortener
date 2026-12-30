@@ -8,6 +8,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"go.uber.org/zap"
+
+	"github.com/thecodest22/YP_url-shortener/internal/service"
 )
 
 // Максимальные размеры сжатого и распакованного тела. Поставим одинаковые.
@@ -32,13 +34,13 @@ type handler struct {
 
 type urlShortener interface {
 	// Shorten - сократить URL и вернуть его ID для последующего резолва.
-	Shorten(ctx context.Context, original string) (id string, err error)
+	Shorten(ctx context.Context, original string) (service.ShortenResult, error)
 
 	// Resolve - вернуть оригинальный URL по его ID.
 	Resolve(ctx context.Context, id string) (url string, err error)
 
-	// ShortenBatch сокращает пакет URL и возвращает ID в порядке входных элементов.
-	ShortenBatch(ctx context.Context, originals []string) (ids []string, err error)
+	// ShortenBatch сокращает пакет URL и возвращает результаты в порядке входных элементов.
+	ShortenBatch(ctx context.Context, originals []string) ([]service.ShortenResult, error)
 }
 
 // Pinger проверяет доступность базы данных.

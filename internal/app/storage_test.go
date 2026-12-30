@@ -18,7 +18,8 @@ func TestNewStorageFallsBackToMemory(t *testing.T) {
 
 	require.NotNil(t, resources.storage)
 	assert.Nil(t, resources.pinger)
-	require.NoError(t, resources.storage.Write(t.Context(), "key", "https://example.com"))
+	_, err = resources.storage.Write(t.Context(), "key", "https://example.com")
+	require.NoError(t, err)
 
 	got, err := resources.storage.Read(t.Context(), "key")
 	require.NoError(t, err)
@@ -34,7 +35,8 @@ func TestNewStorageFallsBackToFile(t *testing.T) {
 	defer resources.close()
 
 	assert.Nil(t, resources.pinger)
-	require.NoError(t, resources.storage.Write(t.Context(), "key", "https://example.com"))
+	_, err = resources.storage.Write(t.Context(), "key", "https://example.com")
+	require.NoError(t, err)
 
 	got, err := resources.storage.Read(t.Context(), "key")
 	require.NoError(t, err)

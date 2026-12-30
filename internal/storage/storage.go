@@ -2,20 +2,27 @@ package storage
 
 import "context"
 
-// Storage хранит сокращенные URL и возвращает исходные URL по ключу.
-type Storage interface {
-	Read(ctx context.Context, key string) (string, error)
-	Write(ctx context.Context, key, val string) error
+// WriteResult содержит фактический ID ссылки и признак создания в текущей операции.
+type WriteResult struct {
+	ShortID string
+	Created bool
 }
 
-// BatchItem содержит одну запись для пакетной записи в хранилище.
+// Storage хранит сокращенные ссылки и возвращает исходные URL по короткому ID.
+type Storage interface {
+	Read(ctx context.Context, shortID string) (string, error)
+	Write(ctx context.Context, shortID, originalURL string) (WriteResult, error)
+}
+
+// BatchItem содержит исходный URL и предложенный короткий ID для новой ссылки.
 type BatchItem struct {
-	Key   string
-	Value string
+	ShortID     string
+	OriginalURL string
 }
 
 // BatchStorage добавляет к обычному хранилищу атомарную пакетную запись (встраивание интерфейсов).
 type BatchStorage interface {
 	Storage
-	WriteBatch(ctx context.Context, items []BatchItem) error
+	// WriteBatch возвращает один результат на каждый уникальный исходный URL.
+	WriteBatch(ctx context.Context, items []BatchItem) (map[string]WriteResult, error)
 }

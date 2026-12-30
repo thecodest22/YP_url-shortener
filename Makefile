@@ -11,24 +11,29 @@ export
 # Стандартная инструкция, чтобы не было конфликтов, если появятся файлы с такими именами.
 .PHONY: run test lint goose-status goose-up goose-one goose-down
 
-run:
-	go run ./cmd/shortener
+.DEFAULT_GOAL := help
 
-test:
-	go test -mod=readonly -count=1 ./...
+goose-down: ## Откатить последнюю миграцию
+	goose -dir internal/storage/postgres/migrations postgres "$$DATABASE_DSN" down
 
-lint:
+goose-one: ## Применить миграции пошагово
+	goose -dir internal/storage/postgres/migrations postgres "$$DATABASE_DSN" up-by-one
+
+goose-status: ## Показать статус миграций
+	goose -dir ./internal/storage/postgres/migrations postgres "$$DATABASE_DSN" status
+
+goose-up: ## Применить все миграции
+	goose -dir internal/storage/postgres/migrations postgres "$$DATABASE_DSN" up
+
+help: ## Показать справку
+	@grep -h -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-15s\033[0m %s\n", $$1, $$2}'
+
+lint: ## Запустить линтер Go
 	go vet ./...
 	gofmt -l .
 
-goose-status:
-	goose -dir ./internal/storage/postgres/migrations postgres "$$DATABASE_DSN" status
+run: ## Запустить приложение
+	go run ./cmd/shortener
 
-goose-up:
-	goose -dir internal/storage/postgres/migrations postgres "$$DATABASE_DSN" up
-
-goose-one:
-	goose -dir internal/storage/postgres/migrations postgres "$$DATABASE_DSN" up-by-one
-
-goose-down:
-	goose -dir internal/storage/postgres/migrations postgres "$$DATABASE_DSN" down
+test: ## Запустить тесты
+	go test -mod=readonly -count=1 ./...

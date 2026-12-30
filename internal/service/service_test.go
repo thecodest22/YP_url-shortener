@@ -1,17 +1,20 @@
 // Переиспользуемые сущности для тестов данного пакета.
 package service
 
-import "context"
+import (
+	"context"
+	"github.com/thecodest22/YP_url-shortener/internal/storage"
+)
 
 // Структуры для описания работы методов хранилища сервиса:
 // фиксация принятых аргументов и количества вызовов, настройка возвращаемых данных, и т.д.
 // ---------------------
 type writeCallArgs struct {
-	key string
-	val string
+	shortID     string
+	originalURL string
 }
 type readCallArgs struct {
-	key string
+	shortID string
 }
 
 type mockURLStorage struct {
@@ -27,22 +30,22 @@ type mockURLStorage struct {
 // Объявляем методы на моке хранилища, чтобы оно имплементировало ожидаемый интерфейс,
 // возвращало какие-то преднастроенные данные, но реально не делало запросы в хранилище.
 // ---------------------
-func (s *mockURLStorage) Write(_ context.Context, key, val string) error {
+func (s *mockURLStorage) Write(_ context.Context, shortID, originalURL string) (storage.WriteResult, error) {
 	callIndex := len(s.writeCalledArgs)
 	s.writeCalledArgs = append(s.writeCalledArgs, writeCallArgs{
-		key: key,
-		val: val,
+		shortID:     shortID,
+		originalURL: originalURL,
 	})
 
-	if callIndex < len(s.writeRetErrs) {
-		return s.writeRetErrs[callIndex]
+	if callIndex < len(s.writeRetErrs) && s.writeRetErrs[callIndex] != nil {
+		return storage.WriteResult{}, s.writeRetErrs[callIndex]
 	}
-	return nil
+	return storage.WriteResult{ShortID: shortID, Created: true}, nil
 }
 
-func (s *mockURLStorage) Read(_ context.Context, key string) (string, error) {
+func (s *mockURLStorage) Read(_ context.Context, shortID string) (string, error) {
 	s.readCalledArgs = append(s.readCalledArgs, readCallArgs{
-		key: key,
+		shortID: shortID,
 	})
 	return s.readRetURL, s.readRetErr
 }
